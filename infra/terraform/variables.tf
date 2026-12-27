@@ -74,7 +74,7 @@ variable "frontend_origin" {
 variable "scheduler_cron" {
   description = "UTC schedule for weather and snow forecast refreshes."
   type        = string
-  default     = "0 1-23/2 * * *"
+  default     = "0 0,12 * * *"
 }
 
 variable "api_min_instances" {
