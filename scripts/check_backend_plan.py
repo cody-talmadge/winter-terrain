@@ -13,7 +13,7 @@ SCHEDULER_CHANGE = {
     "google_cloud_scheduler_job.publish": {
         "path": ("schedule",),
         "before": "0 1-23/2 * * *",
-        "after": "0 0,12 * * *",
+        "after": "0 3,15 * * *",
     },
 }
 API_FIRESTORE_ENV = {

@@ -74,7 +74,8 @@ variable "frontend_origin" {
 variable "scheduler_cron" {
   description = "UTC schedule for weather and snow forecast refreshes."
   type        = string
-  default     = "0 0,12 * * *"
+  # Allow an hour after the usual 14:00 UTC SNODAS archive timestamp.
+  default = "0 3,15 * * *"
 }
 
 variable "api_min_instances" {

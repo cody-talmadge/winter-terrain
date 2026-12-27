@@ -17,7 +17,7 @@ The [terrain code](../apps/pipeline/src/snow_melt_static/terrain.py) marks slope
 
 ## 2. Start a refresh and select settings
 
-The [scheduler](../infra/terraform/variables.tf) starts a Cloud Run job every 12 hours by default at 00:00 and 12:00 UTC. The [worker](../apps/pipeline/src/snow_melt_static/cloud_run_job.py) skips a scheduled run if another generation holds the lock. Scheduled runs select the latest saved configuration versions. Manual runs use the versions recorded when the admin queued the job.
+The [scheduler](../infra/terraform/variables.tf) starts a Cloud Run job every 12 hours by default at 15:00 and 03:00 UTC. The 15:00 run allows an hour after the usual 14:00 UTC SNODAS archive timestamp. The 06:00 UTC timestamp describes the snow conditions. The [worker](../apps/pipeline/src/snow_melt_static/cloud_run_job.py) skips a scheduled run if another generation holds the lock. Scheduled runs select the latest saved configuration versions. Manual runs use the versions recorded when the admin queued the job.
 
 The [configuration loader](../apps/pipeline/src/snow_melt_static/model_config.py) falls back to the repository defaults when there is no saved configuration. For a specific release, use the settings recorded in its manifests. The examples below use settings from the PNW run on December 25, 2026 at 09:00 UTC. That release used the regional median for elevation. New runs use the local reference described below.
 
