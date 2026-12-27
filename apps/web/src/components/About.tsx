@@ -19,24 +19,24 @@ export function About() {
     <div className="about-content">
       <p className="about-eyebrow">{isPnw ? "Pacific Northwest · Oregon, Washington, and Idaho" : "Mt. Hood · Oregon"}</p>
       <h1>About Winter Terrain</h1>
-      <p className="about-lead">Winter Terrain is an experimental way to explore where snow may be lingering or changing. {isPnw ? "The current region covers Oregon, Washington, and Idaho on a 300 m grid." : "The current pilot covers Mt. Hood, Oregon."}</p>
+      <p className="about-lead">Winter Terrain is an experimental way to explore where snow may be lingering or changing. {isPnw ? "The map covers Oregon, Washington, and Idaho." : "The current pilot covers Mt. Hood, Oregon."}</p>
       <section>
         <h2>Why this map?</h2>
         <p>I built this map to help plan Nordic skiing and gravel rides, and to explore hiking routes as snow melts. The colors show estimated total snow depth, not a field measurement or a guarantee that a route is passable.</p>
       </section>
       <section>
         <h2>Where does the snow estimate come from?</h2>
-        <p>Daily <a href="https://nsidc.org/data/g02158/versions/1">SNODAS</a> snow depth and snow water equivalent data start at roughly 1 km resolution. The model uses <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> elevation and <a href="https://www.mrlc.gov/">NLCD</a> tree canopy to adjust the estimate for terrain on a {isPnw ? "300 m" : "30 m"} grid. That finer grid does not mean snow was measured at every grid cell.</p>
-        <p>Forecast frames use <a href="https://www.weather.gov/mdl/ndfd_home">National Weather Service NDFD</a> temperature and precipitation to estimate snowfall and melt. Basemap attribution appears on the map.</p>
+        <p>Daily <a href="https://nsidc.org/data/g02158/versions/1">SNODAS</a> snow depth and snow water equivalent data start at roughly 1 km resolution. The model adjusts those estimates for elevation, slope direction, sun exposure, and tree cover using <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> elevation and <a href="https://www.mrlc.gov/">NLCD</a> tree canopy data. Each 30 m × 30 m cell shows a modeled estimate, not a snow measurement at that spot.</p>
+        <p>The model uses hourly temperature and precipitation analyses to estimate how much snow fell or melted since the SNODAS snapshot. It then uses the <a href="https://www.weather.gov/mdl/ndfd_home">National Weather Service forecast</a> to estimate future changes. When weather data is missing, the model may use an earlier forecast or assume no new precipitation. Basemap attribution appears on the map.</p>
       </section>
       <section>
         <h2>How fresh are the frames?</h2>
-        <p>The system attempts a daily update, with retries when new data is not ready. A failed or missing update can leave an older publication in place. Check the times on the map; old frames may no longer represent current conditions.</p>
-        <p>The default forecast uses 12-hour intervals and reaches up to seven days only when the needed weather data is available. It may be shorter or unavailable. The initial snow estimate is held unchanged until forecast weather begins.</p>
+        <p>Updates start twice a day, at 15:00 and 03:00 UTC. The first run starts about an hour after the usual daily SNODAS release. The map switches to the new estimates only after the full update passes validation. If an update fails, the previous forecast stays visible.</p>
+        <p>The timeline starts with the SNODAS estimate for 06:00 UTC, then shows the estimate at the start of the forecast. Future frames are usually 12 hours apart and can extend up to seven days. Check the time on each frame, since the available forecast may be shorter.</p>
       </section>
       <section>
         <h2>Can I rely on a clear road or trail?</h2>
-        <p>No. These estimates have not been validated as a local forecast. Snow can vary within a grid cell, and the model does not account for plowing, grooming, closures, road maintenance, or all local conditions. It is not avalanche, road safety, or route guidance. Check current conditions and official road, trail, weather, and avalanche information before going.</p>
+        <p>No. These estimates have not been validated as a local forecast. Wind can scour a ridge or pile snow into a gully within a single cell. The model does not account for wind redistribution, plowing, grooming, closures, or road maintenance. It is not avalanche, road safety, or route guidance. Check current conditions and official road, trail, weather, and avalanche information before going.</p>
         <p>{isPnw ? "Coverage is limited to Oregon, Washington, and Idaho; a transparent or missing layer does not establish that a place is snow-free." : "Coverage is limited to the Mt. Hood pilot area; a transparent or missing layer does not establish that a place is snow-free."}</p>
       </section>
       <section>
