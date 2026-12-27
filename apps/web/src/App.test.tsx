@@ -181,6 +181,28 @@ describe("App", () => {
     expect(document.querySelector(".snow-legend-band span i")).toHaveStyle({ opacity: "0.7" });
   });
 
+  it("waits for the forecast before loading the initial selected frame", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T20:00:00Z"));
+    let resolveForecast!: (value: unknown) => void;
+    const forecastResponse = new Promise((resolve) => { resolveForecast = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/api/forecast/latest")) return forecastResponse;
+      return { ok: true, json: async () => ({ region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T06:00:00Z", sources: [], tileUrl: "/base" }) };
+    }));
+    render(<App />);
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/forecast/latest"));
+    expect(addSource).not.toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ tiles: [expect.stringContaining("/base")] }));
+    await act(async () => resolveForecast({ ok: true, json: async () => ({ available: true, snapshots: [
+      { step: 0, validTime: "2026-12-07T06:00:00Z", label: "Current", tileUrl: "/frame-0" },
+      { step: 1, validTime: "2026-12-07T18:00:00Z", label: "Forecast", tileUrl: "/frame-1" },
+      { step: 2, validTime: "2026-12-08T06:00:00Z", label: "Forecast", tileUrl: "/frame-2" }
+    ] }) }));
+    await waitFor(() => expect(addSource).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ tiles: [expect.stringContaining("/frame-1")] })));
+    expect(screen.getByRole("slider", { name: "Snow coverage time" })).toHaveValue("0");
+    expect(addSource).not.toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ tiles: [expect.stringContaining("/base")] }));
+  });
+
   it("starts a report from an inspected point with that point preselected", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
