@@ -8,6 +8,7 @@ import ssl
 import tempfile
 import time
 import urllib.request
+import xml.etree.ElementTree as ET
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -31,8 +32,14 @@ from snow_melt_static.raster import (
     raster_value_range,
 )
 from snow_melt_static.regions import RegionConfig
-from snow_melt_static.snow import run_snow_model
-from snow_melt_static.tiles import process_tiles, tiled_profile
+from snow_melt_static.snow import (
+    OUTPUTS,
+    _elevation_reference,
+    prepare_baseline,
+    run_snow_model,
+    write_baseline,
+)
+from snow_melt_static.tiles import model_window, model_windows, process_tiles, tiled_profile
 from snow_melt_static.weather_analysis import get_analyses, weather_grid
 from snow_melt_static.weather_intervals import (
     WeatherInterval,
@@ -118,12 +125,22 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     current_config = load_model_config()
     forecast_config = load_forecast_config()
     started = time.monotonic()
-    current_dir = run_snow_model(region, promote=False)
+    cloud = os.getenv("SNOW_MELT_PUBLISH_MODE", "local").lower() == "gcs"
+    if cloud:
+        release = _CloudRelease(region)
+        current_dir, current_manifest, inputs, prefix = prepare_baseline(
+            region, model_config=current_config
+        )
+        phase_start = _log_stage("baseline_inputs", started)
+    else:
+        current_dir = run_snow_model(region, promote=False)
+        current_manifest = json.loads(
+            (current_dir / "run_manifest.json").read_text(encoding="utf-8")
+        )
+        phase_start = _log_stage(
+            "baseline", started, cache_hit=current_manifest.get("baseline_cache_hit")
+        )
     current_manifest_path = current_dir / "run_manifest.json"
-    current_manifest = json.loads(current_manifest_path.read_text(encoding="utf-8"))
-    phase_start = _log_stage(
-        "baseline", started, cache_hit=current_manifest.get("baseline_cache_hit")
-    )
     source_timestamp = next(
         (
             source.get("source_timestamp")
@@ -207,11 +224,14 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         completed_frames = max(0, (weather_start - source_time) // frame_delta)
         next_frame_time = source_time + (completed_frames + 1) * frame_delta
         if next_frame_time <= weather_start or next_frame_time > forecast_end:
+            if cloud:
+                _write_segments(release, region, current_dir, current_manifest, inputs, prefix)
             return _publish_current_only(
                 region,
                 current_dir,
                 current_manifest,
                 "Forecast horizon has no future intervals",
+                release=release if cloud else None,
             )
         latest_analysis = next(
             (item for item in reversed(elapsed) if item.source == "RTMA/MRMS"), None
@@ -275,15 +295,29 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     phase_start = _log_stage("observations_and_selection", phase_start, analyses=len(analyses))
     sequence_dir = runs_dir(region.processed_slug) / f"forecast_{current_manifest['run_id']}"
     sequence_dir.mkdir(parents=True, exist_ok=False)
-    frame_metadata = _write_forecast_frames(
-        current_dir,
-        sequence_dir,
-        region,
-        current_config,
-        forecast_config,
-        intervals,
-        source_time,
-    )
+    if cloud:
+        frame_metadata = _write_segments(
+            release,
+            region,
+            current_dir,
+            current_manifest,
+            inputs,
+            prefix,
+            sequence_dir,
+            forecast_config,
+            intervals,
+            source_time,
+        )
+    else:
+        frame_metadata = _write_forecast_frames(
+            current_dir,
+            sequence_dir,
+            region,
+            current_config,
+            forecast_config,
+            intervals,
+            source_time,
+        )
     phase_start = _log_stage(
         "forecast_tiles", phase_start, steps=len(intervals), frames=len(frame_metadata)
     )
@@ -391,8 +425,8 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         "forecast_run_id": sequence_dir.name,
         "forecast_manifest_path": str(forecast_manifest_path),
     }
-    if os.getenv("SNOW_MELT_PUBLISH_MODE", "local").lower() == "gcs":
-        return _publish_gcs_release(region, current_dir, sequence_dir, current_manifest, published)
+    if cloud:
+        return release.publish(current_dir, current_manifest, published, sequence_dir)
 
     current_latest_path = runs_dir(region.processed_slug) / "latest.json"
     _write_json_atomically(
@@ -418,6 +452,8 @@ def _publish_current_only(
     current_dir: Path,
     current_manifest: dict[str, Any],
     forecast_unavailable_reason: str,
+    *,
+    release=None,
 ) -> dict[str, Any]:
     _validate_current_run(current_dir, processed_static_dir(region.processed_slug) / "dem_30m.tif")
     current_manifest_path = current_dir / "run_manifest.json"
@@ -429,8 +465,8 @@ def _publish_current_only(
         "forecast_manifest_path": None,
         "forecast_unavailable_reason": forecast_unavailable_reason,
     }
-    if os.getenv("SNOW_MELT_PUBLISH_MODE", "local").lower() == "gcs":
-        return _publish_gcs_current_only(region, current_dir, current_manifest, published)
+    if release is not None:
+        return release.publish(current_dir, current_manifest, published)
 
     _write_json_atomically(
         runs_dir(region.processed_slug) / "latest.json",
@@ -445,128 +481,228 @@ def _publish_current_only(
     return published
 
 
-def _publish_gcs_current_only(
-    region: RegionConfig,
-    current_dir: Path,
-    current_manifest: dict[str, Any],
-    published: dict[str, Any],
-) -> dict[str, Any]:
-    bucket_name = os.getenv("SNOW_MELT_GCS_DATA_BUCKET", "").strip()
-    mount_root = Path(os.getenv("SNOW_MELT_PUBLISH_MOUNT", "/mnt/snow-data"))
-    if not bucket_name:
-        raise ValueError("SNOW_MELT_GCS_DATA_BUCKET is required when SNOW_MELT_PUBLISH_MODE=gcs")
+SEGMENT_SIZE = 2048
 
-    from google.api_core.exceptions import NotFound
-    from google.cloud import storage
 
-    release_id = current_manifest["run_id"]
-    release_rel = Path("runs") / region.processed_slug / "releases" / release_id
-    final_current_dir = mount_root / release_rel / "current"
-    current_manifest_path = current_dir / "run_manifest.json"
-    for output in current_manifest.get("outputs", {}).values():
-        local_path = Path(output["path"])
-        relative_path = local_path.relative_to(current_dir)
-        output["path"] = str(final_current_dir / relative_path)
-    current_manifest_path.write_text(
-        json.dumps(current_manifest, indent=2) + "\n", encoding="utf-8"
+def _upload(bucket, name, path):
+    blob = bucket.blob(name)
+    blob.upload_from_filename(str(path), if_generation_match=0, checksum="crc32c")
+    if blob.generation is None or not blob.exists(if_generation_match=blob.generation):
+        raise OSError(f"Uploaded release object cannot be read: {name}")
+
+
+def _mosaic(directory, filename, profile, windows, descriptions, nodata):
+    root = ET.Element(
+        "VRTDataset", rasterXSize=str(profile["width"]), rasterYSize=str(profile["height"])
     )
-    published["current_manifest_path"] = str(final_current_dir / current_manifest_path.name)
+    ET.SubElement(root, "SRS").text = profile["crs"].to_wkt()
+    ET.SubElement(root, "GeoTransform").text = ", ".join(map(str, profile["transform"].to_gdal()))
+    for index, description in enumerate(descriptions, 1):
+        band = ET.SubElement(
+            root,
+            "VRTRasterBand",
+            dataType="Byte" if nodata == NODATA_BYTE else "Float32",
+            band=str(index),
+        )
+        ET.SubElement(band, "NoDataValue").text = str(nodata)
+        if description:
+            ET.SubElement(band, "Description").text = description
+        for window in windows:
+            source = ET.SubElement(band, "SimpleSource")
+            ET.SubElement(
+                source, "SourceFilename", relativeToVRT="1"
+            ).text = f"segments/{window.row_off}_{window.col_off}/{filename}"
+            ET.SubElement(source, "SourceBand").text = str(index)
+            size = {"xSize": str(window.width), "ySize": str(window.height)}
+            ET.SubElement(source, "SrcRect", xOff="0", yOff="0", **size)
+            ET.SubElement(
+                source, "DstRect", xOff=str(window.col_off), yOff=str(window.row_off), **size
+            )
+    path = directory / Path(filename).with_suffix(".vrt")
+    ET.ElementTree(root).write(path, encoding="utf-8")
+    return {"grid": raster_grid_signature(path), "checksum_sha256": checksum_file(path)}
 
-    client = storage.Client()
-    bucket = client.bucket(bucket_name)
-    for local_path in sorted(current_dir.rglob("*")):
-        if not local_path.is_file():
-            continue
-        relative_path = local_path.relative_to(current_dir).as_posix()
-        object_name = f"{(release_rel / 'current').as_posix()}/{relative_path}"
-        blob = bucket.blob(object_name)
-        blob.upload_from_filename(str(local_path), if_generation_match=0)
-        if not blob.exists(client=client):
-            raise OSError(f"Uploaded release object cannot be read: {object_name}")
 
-    pointer = bucket.blob(f"runs/{region.processed_slug}/latest-publication.json")
-    try:
-        pointer.reload(client=client)
-        generation = int(pointer.generation)
-    except NotFound:
-        generation = 0
-    pointer.upload_from_string(
-        json.dumps(published, indent=2) + "\n",
-        content_type="application/json",
-        if_generation_match=generation,
-    )
-    shutil.rmtree(current_dir, ignore_errors=True)
-    return published
-
-
-def _publish_gcs_release(
-    region: RegionConfig,
-    current_dir: Path,
-    sequence_dir: Path,
-    current_manifest: dict[str, Any],
-    published: dict[str, Any],
-) -> dict[str, Any]:
-    bucket_name = os.getenv("SNOW_MELT_GCS_DATA_BUCKET", "").strip()
-    mount_root = Path(os.getenv("SNOW_MELT_PUBLISH_MOUNT", "/mnt/snow-data"))
-    if not bucket_name:
-        raise ValueError("SNOW_MELT_GCS_DATA_BUCKET is required when SNOW_MELT_PUBLISH_MODE=gcs")
-
-    from google.api_core.exceptions import NotFound
-    from google.cloud import storage
-
-    release_id = current_manifest["run_id"]
-    release_rel = Path("runs") / region.processed_slug / "releases" / release_id
-    final_current_dir = mount_root / release_rel / "current"
-    final_forecast_dir = mount_root / release_rel / "forecast"
-    current_manifest_path = current_dir / "run_manifest.json"
-    forecast_manifest_path = sequence_dir / "run_manifest.json"
-
-    for output in current_manifest.get("outputs", {}).values():
-        local_path = Path(output["path"])
-        relative_path = local_path.relative_to(current_dir)
-        output["path"] = str(final_current_dir / relative_path)
-    current_manifest_path.write_text(
-        json.dumps(current_manifest, indent=2) + "\n", encoding="utf-8"
-    )
-
-    published.update(
-        {
-            "release_id": release_id,
-            "current_manifest_path": str(final_current_dir / current_manifest_path.name),
-            "forecast_manifest_path": str(final_forecast_dir / forecast_manifest_path.name),
+def _write_segments(
+    release,
+    region,
+    current_dir,
+    manifest,
+    inputs,
+    prefix,
+    sequence_dir=None,
+    forecast_config=None,
+    intervals=None,
+    source_time=None,
+):
+    release_path = release.path(manifest["run_id"])
+    dem_path = inputs[0]["dem"]
+    with rasterio.open(dem_path) as dem, rasterio.open(inputs[1]) as snow:
+        profile = dem.profile
+        windows = list(model_windows(dem.width, dem.height, SEGMENT_SIZE))
+        reference = _elevation_reference(dem, snow)
+        grids = [
+            {
+                "width": w.width,
+                "height": w.height,
+                "crs": dem.crs.to_string(),
+                "transform": tuple(round(v, 8) for v in dem.window_transform(w)),
+                "bounds": tuple(round(v, 3) for v in dem.window_bounds(w)),
+            }
+            for w in windows
+        ]
+    steps = _prepare_steps(dem_path.parent, intervals or [])
+    if sum(bool(step.get("emit_frame", True)) for step in steps) > 15:
+        raise ValueError("Forecast has more than 15 future frames")
+    descriptions = {}
+    segments = []
+    frames = []
+    for window, grid in zip(windows, grids, strict=True):
+        started = time.monotonic()
+        key = f"{window.row_off}_{window.col_off}"
+        checksums = {}
+        with tempfile.TemporaryDirectory(dir=current_dir) as staging:
+            directory = Path(staging)
+            part = manifest.copy()
+            write_baseline(
+                directory,
+                part,
+                inputs,
+                f"{prefix}/segments-v1/{SEGMENT_SIZE}/{key}",
+                segment=window,
+                reference=reference,
+            )
+            _validate_current_run(directory, dem_path, expected_grid=grid)
+            files = []
+            for name, filename in OUTPUTS.items():
+                path = directory / filename
+                with rasterio.open(path) as raster:
+                    if raster.count != (6 if name == "model_drivers" else 1):
+                        raise ValueError(f"Unexpected band count: {filename}")
+                    if (
+                        descriptions.setdefault(filename, raster.descriptions)
+                        != raster.descriptions
+                    ):
+                        raise ValueError(f"Band descriptions differ: {filename}")
+                files.append(("current", path, part["outputs"][name]["checksum_sha256"]))
+            if sequence_dir is not None:
+                records = _write_forecast_frames(
+                    directory,
+                    directory,
+                    region,
+                    manifest["model_config"],
+                    forecast_config,
+                    steps,
+                    source_time,
+                    segment=window,
+                )
+                timeline = [
+                    {k: v for k, v in record.items() if k not in ("grid", "checksum_sha256")}
+                    for record in records
+                ]
+                if frames and timeline != frames:
+                    raise ValueError("Forecast segment timelines differ")
+                frames = timeline
+                for record in records:
+                    path = directory / record["depth_path"]
+                    _validate_frame_data(path, record, grid)
+                    files.append(("forecast", path, record["checksum_sha256"]))
+            size = sum(path.stat().st_size for _, path, _ in files)
+            for layer, path, checksum in files:
+                name = f"{layer}/segments/{key}/{path.name}"
+                _upload(release.bucket, f"{release_path}/{name}", path)
+                checksums[name] = checksum
+            segments.append(
+                {
+                    "window": list(window.flatten()),
+                    "checksums": checksums,
+                    "baseline_cache_hit": part["baseline_cache_hit"],
+                }
+            )
+            _log_stage(
+                "segment",
+                started,
+                segment=key,
+                uploaded_bytes=size,
+                baseline_cache_hit=part["baseline_cache_hit"],
+                scratch_used_bytes=shutil.disk_usage(current_dir).used,
+            )
+    expected = list(model_windows(profile["width"], profile["height"], SEGMENT_SIZE))
+    if [part["window"] for part in segments] != [list(w.flatten()) for w in expected]:
+        raise ValueError("Incomplete segment coverage")
+    manifest["segments"] = segments
+    manifest["baseline_cache_hit"] = all(part["baseline_cache_hit"] for part in segments)
+    manifest["outputs"] = {}
+    for name, filename in OUTPUTS.items():
+        metadata = _mosaic(
+            current_dir,
+            filename,
+            profile,
+            windows,
+            descriptions[filename],
+            NODATA_BYTE if name == "snow_binary" else NODATA_FLOAT,
+        )
+        manifest["outputs"][name] = {
+            **metadata,
+            "path": str(current_dir / Path(filename).with_suffix(".vrt")),
         }
-    )
-    client = storage.Client()
-    bucket = client.bucket(bucket_name)
-    for local_root, destination_root in (
-        (current_dir, release_rel / "current"),
-        (sequence_dir, release_rel / "forecast"),
-    ):
-        for local_path in sorted(local_root.rglob("*")):
-            if not local_path.is_file():
-                continue
-            relative_path = local_path.relative_to(local_root).as_posix()
-            object_name = f"{destination_root.as_posix()}/{relative_path}"
-            blob = bucket.blob(object_name)
-            blob.upload_from_filename(str(local_path), if_generation_match=0)
-            if not blob.exists(client=client):
-                raise OSError(f"Uploaded release object cannot be read: {object_name}")
+    (current_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    for frame in frames:
+        filename = frame["depth_path"]
+        frame.update(_mosaic(sequence_dir, filename, profile, windows, (None,), NODATA_FLOAT))
+        frame["depth_path"] = str(Path(filename).with_suffix(".vrt"))
+    return frames
 
-    pointer_name = f"runs/{region.processed_slug}/latest-publication.json"
-    pointer = bucket.blob(pointer_name)
-    try:
-        pointer.reload(client=client)
-        generation = int(pointer.generation)
-    except NotFound:
-        generation = 0
-    pointer.upload_from_string(
-        json.dumps(published, indent=2) + "\n",
-        content_type="application/json",
-        if_generation_match=generation,
-    )
-    shutil.rmtree(current_dir, ignore_errors=True)
-    shutil.rmtree(sequence_dir, ignore_errors=True)
-    return published
+
+class _CloudRelease:
+    def __init__(self, region):
+        from google.api_core.exceptions import NotFound
+        from google.cloud import storage
+
+        bucket_name = os.getenv("SNOW_MELT_GCS_DATA_BUCKET", "").strip()
+        if not bucket_name:
+            raise ValueError("SNOW_MELT_GCS_DATA_BUCKET is required for GCS publication")
+        self.bucket = storage.Client().bucket(bucket_name)
+        self.root = f"runs/{region.processed_slug}"
+        self.pointer = self.bucket.blob(f"{self.root}/latest-publication.json")
+        # Pin the generation before input retrieval so a slower run cannot replace a newer one.
+        try:
+            self.pointer.reload()
+            self.generation = int(self.pointer.generation)
+        except NotFound:
+            self.generation = 0
+
+    def path(self, run_id):
+        return f"{self.root}/releases/{run_id}"
+
+    def publish(self, current_dir, manifest, published, sequence_dir=None):
+        mount = Path(os.getenv("SNOW_MELT_PUBLISH_MOUNT", "/mnt/snow-data"))
+        release_id = manifest["run_id"]
+        prefix = self.path(release_id)
+        current = mount / prefix / "current"
+        for output in manifest["outputs"].values():
+            output["path"] = str(current / Path(output["path"]).name)
+        _write_json_atomically(current_dir / "run_manifest.json", manifest)
+        published["current_manifest_path"] = str(current / "run_manifest.json")
+        directories = {"current": current_dir}
+        if sequence_dir is not None:
+            published["release_id"] = release_id
+            published["forecast_manifest_path"] = str(mount / prefix / "forecast/run_manifest.json")
+            directories["forecast"] = sequence_dir
+        for layer, directory in directories.items():
+            for path in sorted(directory.glob("*.vrt")):
+                _upload(self.bucket, f"{prefix}/{layer}/{path.name}", path)
+            _upload(
+                self.bucket, f"{prefix}/{layer}/run_manifest.json", directory / "run_manifest.json"
+            )
+        self.pointer.upload_from_string(
+            json.dumps(published, indent=2) + "\n",
+            content_type="application/json",
+            if_generation_match=self.generation,
+        )
+        for directory in directories.values():
+            shutil.rmtree(directory, ignore_errors=True)
+        return published
 
 
 def _dem_elevation_on_grid(
@@ -1052,24 +1188,7 @@ def _weather_model_intervals(weather, source_time, config, transform, crs, hando
     return result
 
 
-def _write_forecast_frames(
-    current_dir: Path,
-    sequence_dir: Path,
-    region: RegionConfig,
-    current_config: dict[str, Any],
-    forecast_config: dict[str, Any],
-    intervals: list[dict[str, Any]],
-    source_time: datetime,
-) -> list[dict[str, Any]]:
-    static_dir = processed_static_dir(region.processed_slug)
-    depth_path = current_dir / "snow_depth_modeled_30m.tif"
-    with rasterio.open(depth_path) as ds:
-        profile = tiled_profile(ds.profile)
-    profile.update(dtype="float32", nodata=NODATA_FLOAT, count=1)
-    frame_steps = [step for step in intervals if step.get("emit_frame", True)]
-    frame_paths = [
-        sequence_dir / f"frame_{index:02d}_depth_cm.tif" for index in range(len(frame_steps) + 1)
-    ]
+def _prepare_steps(static_dir, intervals):
     # The weather grid is shared. Compute its fallback reference only once per grid.
     references = {}
     steps = []
@@ -1086,10 +1205,44 @@ def _write_forecast_frames(
             reference = references[key]
         steps.append({**step, "weather_reference_elevation_m": reference})
 
+    return steps
+
+
+def _write_forecast_frames(
+    current_dir: Path,
+    sequence_dir: Path,
+    region: RegionConfig,
+    current_config: dict[str, Any],
+    forecast_config: dict[str, Any],
+    intervals: list[dict[str, Any]],
+    source_time: datetime,
+    *,
+    segment=None,
+) -> list[dict[str, Any]]:
+    static_dir = processed_static_dir(region.processed_slug)
+    depth_path = current_dir / "snow_depth_modeled_30m.tif"
+    with rasterio.open(depth_path) as ds:
+        profile = tiled_profile(ds.profile)
+    profile.update(dtype="float32", nodata=NODATA_FLOAT, count=1)
+    frame_steps = [step for step in intervals if step.get("emit_frame", True)]
+    frame_paths = [
+        sequence_dir / f"frame_{index:02d}_depth_cm.tif" for index in range(len(frame_steps) + 1)
+    ]
+    full_transform = profile["transform"]
+    if segment is None:
+        intervals = _prepare_steps(static_dir, intervals)
+    else:
+        with rasterio.open(static_dir / "dem_30m.tif") as dem:
+            full_transform = dem.transform
+
     def calculate(window):
+        global_window = model_window(window, segment)
+
         def read(path):
             with rasterio.open(path) as ds:
-                return ds.read(1, window=window).astype("float32", copy=False)
+                return ds.read(
+                    1, window=global_window if path.parent == static_dir else window
+                ).astype("float32", copy=False)
 
         depth = read(depth_path)
         swe = read(current_dir / "swe_baseline_30m.tif")
@@ -1115,9 +1268,9 @@ def _write_forecast_frames(
             elevation,
             valid,
             melt_factor,
-            steps,
+            intervals,
             forecast_config,
-            rasterio.windows.transform(window, profile["transform"]),
+            rasterio.windows.transform(global_window, full_transform),
             profile["crs"],
         )
 
@@ -1284,26 +1437,18 @@ def _frame_record(
     }
 
 
-def _validate_current_run(run_dir: Path, dem_path: Path) -> None:
+def _validate_current_run(run_dir: Path, dem_path: Path, *, expected_grid=None) -> None:
     manifest = json.loads((run_dir / "run_manifest.json").read_text(encoding="utf-8"))
     current_config = load_model_config()
     if manifest.get("model_config_version") != current_config.get("version"):
         raise ValueError("Current run config version does not match the requested saved version")
     if manifest.get("model_config") != current_config:
         raise ValueError("Current run config snapshot is incomplete or inconsistent")
-    dem_grid = raster_grid_signature(dem_path)
-    outputs = {
-        "snow_depth_baseline_30m.tif": ("snow_depth_baseline", NODATA_FLOAT),
-        "snow_depth_snodas_30m.tif": ("snow_depth_snodas", NODATA_FLOAT),
-        "snow_depth_modeled_30m.tif": ("snow_depth_modeled", NODATA_FLOAT),
-        "swe_baseline_30m.tif": ("swe_baseline", NODATA_FLOAT),
-        "snow_probability_30m.tif": ("snow_probability", NODATA_FLOAT),
-        "snow_binary_30m.tif": ("snow_binary", NODATA_BYTE),
-        "model_drivers_30m.tif": ("model_drivers", NODATA_FLOAT),
-        "elevation_reference_30m.tif": ("elevation_reference", NODATA_FLOAT),
-    }
-    for filename, (output_name, nodata) in outputs.items():
-        path = run_dir / filename
+    mosaic = "segments" in manifest
+    dem_grid = expected_grid or raster_grid_signature(dem_path)
+    for output_name, filename in OUTPUTS.items():
+        nodata = NODATA_BYTE if output_name == "snow_binary" else NODATA_FLOAT
+        path = run_dir / (Path(filename).with_suffix(".vrt") if mosaic else filename)
         if not path.is_file():
             raise ValueError(f"Current run output missing: {filename}")
         grid = raster_grid_signature(path)
@@ -1366,17 +1511,24 @@ def _validate_raster_frames(
             previous_regular_time = valid_time
         previous_time = valid_time
         path = directory / frame["depth_path"]
-        if checksum_file(path) != frame.get("checksum_sha256"):
-            raise ValueError(f"Forecast frame checksum mismatch: frame {index}")
-        grid = raster_grid_signature(path)
-        for key in ("crs", "transform", "width", "height", "bounds"):
-            if dem_grid[key] != grid[key]:
-                raise ValueError(f"Forecast frame grid mismatch: frame {frame['index']} {key}")
-        if grid["nodata"] != NODATA_FLOAT:
-            raise ValueError(f"Forecast frame nodata mismatch: frame {frame['index']}")
-        value_min, value_max = raster_value_range(path)
-        if value_min < 0 or value_max > 1000:
-            raise ValueError(f"Forecast depth outside 0..1000 cm: frame {index}")
+        _validate_frame_data(path, frame, dem_grid)
+
+
+def _validate_frame_data(path, frame, dem_grid):
+    index = frame["index"]
+    if checksum_file(path) != frame.get("checksum_sha256"):
+        raise ValueError(f"Forecast frame checksum mismatch: frame {index}")
+    grid = raster_grid_signature(path)
+    for key in ("crs", "transform", "width", "height", "bounds"):
+        if dem_grid[key] != grid[key]:
+            raise ValueError(f"Forecast frame grid mismatch: frame {frame['index']} {key}")
+    if grid["nodata"] != NODATA_FLOAT:
+        raise ValueError(f"Forecast frame nodata mismatch: frame {frame['index']}")
+    if path.suffix == ".vrt":
+        return  # Each source was range-checked before upload.
+    value_min, value_max = raster_value_range(path)
+    if value_min < 0 or value_max > 1000:
+        raise ValueError(f"Forecast depth outside 0..1000 cm: frame {index}")
 
 
 def _write_json_atomically(path: Path, value: dict[str, Any]) -> None:

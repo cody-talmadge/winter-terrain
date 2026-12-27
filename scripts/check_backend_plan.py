@@ -1,4 +1,4 @@
-"""Reject deployment plans beyond container image, Firestore config, and cron updates."""
+"""Reject deployment plans beyond container image, Firestore config, job timeout, and cron updates."""
 
 import copy
 import json
@@ -12,8 +12,8 @@ ALLOWED = {
 SCHEDULER_CHANGE = {
     "google_cloud_scheduler_job.publish": {
         "path": ("schedule",),
-        "before": "17 0,12 * * *",
-        "after": "0 15,18,21 * * *",
+        "before": "0 1-23/2 * * *",
+        "after": "0 3,15 * * *",
     },
 }
 API_FIRESTORE_ENV = {
@@ -79,15 +79,20 @@ def main():
             after = without_path(change["after"], path)
             if address == "google_cloud_run_v2_service.api":
                 after = without_expected_api_env_additions(before, after)
+            else:
+                before_task = before["template"][0]["template"][0]
+                after_task = after["template"][0]["template"][0]
+                if before_task["timeout"] == "3600s" and after_task["timeout"] == "7200s":
+                    after_task["timeout"] = before_task["timeout"]
         except (KeyError, IndexError, TypeError):
             raise SystemExit(f"Unexpected resource structure: {address}") from None
         if before != after:
-            raise SystemExit(f"Refusing unexpected non-image changes to {address}")
+            raise SystemExit(f"Refusing unexpected configuration changes to {address}")
         if address == "google_cloud_run_v2_service.api":
             print(f"Allowed image and Firestore config update: {address}")
         else:
-            print(f"Allowed image update: {address}")
-    print("Plan contains only allowed image, Firestore, and scheduler updates.")
+            print(f"Allowed image or timeout update: {address}")
+    print("Plan contains only allowed image, Firestore, timeout, and scheduler updates.")
 
 
 if __name__ == "__main__":

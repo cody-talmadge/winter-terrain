@@ -20,7 +20,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from snow_melt_api.cloud_run_jobs import acquire_job_lock, invoke_fixed_job, release_job_lock
 from snow_melt_api.config import get_allowed_origins, get_control_root, get_data_root
-from snow_melt_api.snow_layers import admin_preview_inspect, admin_preview_tile_response, latest_run
+from snow_melt_api.snow_layers import (
+    admin_preview_inspect,
+    admin_preview_tile_response,
+    current_raster,
+    latest_run,
+)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 COOKIE_NAME = "snow_admin_session"
@@ -484,7 +489,7 @@ def admin_preview_status(_admin: None = Depends(require_admin)) -> dict[str, Any
     if run is None:
         return {"available": False, "reason": "No published current run is available."}
     manifest, run_dir = run
-    if not (run_dir / "snow_depth_snodas_30m.tif").is_file():
+    if not (current_raster(manifest, run_dir, "snow_depth_snodas_30m.tif")).is_file():
         return {"available": False, "reason": "The current run predates draft preview inputs. Generate and publish once to create them."}
     return {"available": True, "baseRunId": manifest.get("run_id")}
 

@@ -28,7 +28,7 @@ from snow_melt_static.model_config import load_model_config
 from snow_melt_static.paths import cache_dir, processed_static_dir, runs_dir
 from snow_melt_static.raster import NODATA_BYTE, NODATA_FLOAT, raster_grid_signature
 from snow_melt_static.regions import RegionConfig
-from snow_melt_static.tiles import process_tiles, tiled_profile
+from snow_melt_static.tiles import model_window, process_tiles, tiled_profile
 
 OUTPUTS = {
     "snow_depth_baseline": "snow_depth_baseline_30m.tif",
@@ -48,14 +48,14 @@ SNODAS_DEPTH_CODE = "us_ssmv11036tS__T0001TTNATS"
 SNODAS_SWE_CODE = "us_ssmv11034tS__T0001TTNATS"
 
 
-def run_snow_model(
+def prepare_baseline(
     region: RegionConfig,
     *,
     requested_date: date | None = None,
     snow_depth_path: Path | None = None,
     swe_path: Path | None = None,
-    promote: bool = True,
-) -> Path:
+    model_config=None,
+):
     static_dir = processed_static_dir(region.processed_slug)
     dem_path = static_dir / "dem_30m.tif"
     required = {
@@ -70,7 +70,7 @@ def run_snow_model(
     if missing:
         raise FileNotFoundError(f"Missing required model inputs: {', '.join(missing)}")
 
-    model_config = load_model_config()
+    model_config = model_config or load_model_config()
     retrieval_timestamp = utc_now()
     source_mode = "local"
     source_timestamp = None
@@ -113,10 +113,6 @@ def run_snow_model(
         [source["checksum_sha256"] for source in sources],
     )
     prefix = f"baseline/{region.id}/{identity}"
-    cached = source_mode == "nsidc-snodas-latest" and _restore_baseline(prefix, out_dir)
-    if not cached:
-        _calculate_baseline(required, snow_depth_path, swe_path, out_dir, model_config)
-
     manifest = {
         "region": region.id,
         "region_name": region.name,
@@ -130,15 +126,6 @@ def run_snow_model(
         "source_mode": source_mode,
         "static_inputs": static_inputs,
         "sources": sources,
-        "baseline_cache_hit": cached,
-        "outputs": {
-            name: {
-                "path": str(out_dir / filename),
-                "checksum_sha256": checksum_file(out_dir / filename),
-                "grid": raster_grid_signature(out_dir / filename),
-            }
-            for name, filename in OUTPUTS.items()
-        },
         "formula": {
             "depth_units": "centimeters",
             "baseline_depth": "max(SNODAS snow depth, SNODAS SWE * depth_to_swe_multiplier)",
@@ -148,14 +135,23 @@ def run_snow_model(
             "probability": "max(configured modeled-depth and SWE probability ramps)",
         },
     }
-    (out_dir / "run_manifest.json").write_text(
-        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    return out_dir, manifest, (required, snow_depth_path, swe_path), prefix
+
+
+def run_snow_model(
+    region: RegionConfig,
+    *,
+    requested_date: date | None = None,
+    snow_depth_path: Path | None = None,
+    swe_path: Path | None = None,
+    promote: bool = True,
+) -> Path:
+    out_dir, manifest, inputs, prefix = prepare_baseline(
+        region, requested_date=requested_date, snow_depth_path=snow_depth_path, swe_path=swe_path
     )
-    if not cached and source_mode == "nsidc-snodas-latest":
-        for filename in OUTPUTS.values():
-            store(f"{prefix}/{filename}", out_dir / filename)
-        # Publish the checksum index last so partial entries cannot be reused.
-        store(f"{prefix}/index.json", out_dir / "run_manifest.json")
+    run_id = manifest["run_id"]
+    run_timestamp = manifest["run_timestamp"]
+    write_baseline(out_dir, manifest, inputs, prefix)
     if promote:
         latest = {
             "run_id": run_id,
@@ -178,6 +174,37 @@ def run_snow_model(
         temporary_path.write_text(json.dumps(publication, indent=2) + "\n", encoding="utf-8")
         temporary_path.replace(publication_path)
     return out_dir
+
+
+def write_baseline(out_dir, manifest, inputs, prefix, *, segment=None, reference=None):
+    source_mode = manifest["source_mode"]
+    cached = source_mode == "nsidc-snodas-latest" and _restore_baseline(prefix, out_dir)
+    if not cached:
+        _calculate_baseline(
+            *inputs, out_dir, manifest["model_config"], segment=segment, reference=reference
+        )
+
+    manifest.update(
+        {
+            "baseline_cache_hit": cached,
+            "outputs": {
+                name: {
+                    "path": str(out_dir / filename),
+                    "checksum_sha256": checksum_file(out_dir / filename),
+                    "grid": raster_grid_signature(out_dir / filename),
+                }
+                for name, filename in OUTPUTS.items()
+            },
+        }
+    )
+    (out_dir / "run_manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
+    if not cached and source_mode == "nsidc-snodas-latest":
+        for filename in OUTPUTS.values():
+            store(f"{prefix}/{filename}", out_dir / filename)
+        # Publish the checksum index last so partial entries cannot be reused.
+        store(f"{prefix}/index.json", out_dir / "run_manifest.json")
 
 
 def download_latest_nohrsc(
@@ -378,12 +405,21 @@ def _elevation_reference(dem, snow):
     return mean, transform, snow.crs
 
 
-def _calculate_baseline(required, depth_path, swe_path, out_dir, config):
+def _calculate_baseline(
+    required, depth_path, swe_path, out_dir, config, *, segment=None, reference=None
+):
     with rasterio.open(required["dem"]) as dem, rasterio.open(depth_path) as snow:
         profile = tiled_profile(dem.profile)
-        mean, mean_transform, mean_crs = _elevation_reference(dem, snow)
+        full_transform = dem.transform
+        full_width, full_height = dem.width, dem.height
+        mean, mean_transform, mean_crs = reference or _elevation_reference(dem, snow)
+        if segment is not None:
+            profile.update(
+                width=segment.width, height=segment.height, transform=dem.window_transform(segment)
+            )
 
     def calculate(window):
+        window = model_window(window, segment)
         with ExitStack() as stack:
             terrain = {
                 key: stack.enter_context(rasterio.open(path)).read(1, window=window)
@@ -397,9 +433,9 @@ def _calculate_baseline(required, depth_path, swe_path, out_dir, config):
                     WarpedVRT(
                         source,
                         crs=profile["crs"],
-                        transform=profile["transform"],
-                        width=profile["width"],
-                        height=profile["height"],
+                        transform=full_transform,
+                        width=full_width,
+                        height=full_height,
                         resampling=Resampling.bilinear,
                         nodata=NODATA_FLOAT,
                     )
@@ -415,7 +451,7 @@ def _calculate_baseline(required, depth_path, swe_path, out_dir, config):
             src_transform=mean_transform,
             src_crs=mean_crs,
             src_nodata=NODATA_FLOAT,
-            dst_transform=rasterio.windows.transform(window, profile["transform"]),
+            dst_transform=rasterio.windows.transform(window, full_transform),
             dst_crs=profile["crs"],
             dst_nodata=NODATA_FLOAT,
             resampling=Resampling.bilinear,

@@ -87,7 +87,7 @@ jobs:
           terraform plan -input=false -out=deployment.tfplan
           terraform show -json deployment.tfplan > deployment-plan.json
           python3 ../../scripts/check_backend_plan.py deployment-plan.json
-      - name: Apply image-only plan
+      - name: Apply validated backend plan
         working-directory: infra/terraform
         run: |
           git fetch origin main
