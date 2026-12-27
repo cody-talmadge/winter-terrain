@@ -394,7 +394,8 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     if (map.isStyleLoaded()) {
       updateLayer();
     } else {
-      map.once("load", updateLayer);
+      // The style may be temporarily busy loading tiles after the map's load event.
+      map.once("idle", updateLayer);
     }
     return () => {
       cancelled = true;
@@ -428,7 +429,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       map.setPaintProperty(next.layerId, "raster-opacity-transition", { duration: 0, delay: 0 });
       preloadedSnowRef.current = next;
     };
-    if (map.isStyleLoaded()) preload(); else map.once("load", preload);
+    if (map.isStyleLoaded()) preload(); else map.once("idle", preload);
     return () => { cancelled = true; };
   }, [snowTileUrl, nextSnowTileUrl]);
 

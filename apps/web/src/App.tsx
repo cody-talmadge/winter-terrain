@@ -184,7 +184,8 @@ function MapApp() {
   const showingHeld = Boolean(selectedSnapshot?.held);
   const sourceTime = (!stale && forecast?.sourceValidTime) || metadata?.sources.find((source) => source.name === "NOHRSC Snow Depth")?.timestamp;
   const estimateLabel = sourceTime ? "SNODAS estimate" : "Current estimate";
-  const snowTileUrl = clockSelection.allFuture
+  const initialDataLoading = (metadataLoading && !metadata) || (forecastLoading && !forecast);
+  const snowTileUrl = initialDataLoading ? null : clockSelection.allFuture
     ? currentTileUrl
     : selectedSnapshot?.step === 0
     ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp) ?? currentTileUrl

@@ -11,7 +11,9 @@ const mapState = vi.hoisted(() => ({
   addLayer: vi.fn(),
   setPaintProperty: vi.fn(),
   setStyle: vi.fn(),
-  attributionControl: vi.fn()
+  attributionControl: vi.fn(),
+  styleLoaded: true,
+  onceEvents: {} as Record<string, Array<() => void>>
 }));
 
 vi.mock("../lib/config", () => ({ MAP_STYLE_URL: "https://provider.example/style.json" }));
@@ -39,10 +41,10 @@ vi.mock("maplibre-gl", () => ({
           { id: "outdoors-labels", type: "symbol" }
         ]
       }),
-      isStyleLoaded: () => true,
+      isStyleLoaded: () => mapState.styleLoaded,
       isSourceLoaded: (sourceId: string) => mapState.loadedSources.has(sourceId),
       on: (event: string, callback: (event?: unknown) => void) => { mapState.events[event] = callback; },
-      once: vi.fn(),
+      once: (event: string, callback: () => void) => { (mapState.onceEvents[event] ??= []).push(callback); },
       remove: vi.fn(),
       removeLayer: (layerId: string) => { mapState.layers.delete(layerId); },
       removeSource: (sourceId: string) => {
@@ -62,6 +64,8 @@ import { MapView } from "./MapView";
 describe("MapView frame switching", () => {
   beforeEach(() => {
     mapState.events = {};
+    mapState.onceEvents = {};
+    mapState.styleLoaded = true;
     mapState.loadedSources.clear();
     mapState.layers.clear();
     mapState.removedSources.clear();
@@ -107,6 +111,19 @@ describe("MapView frame switching", () => {
     expect(onTileStatus).toHaveBeenLastCalledWith("loaded");
     expect(mapState.removedSources).toContain(firstSourceId);
     expect(mapState.setPaintProperty).toHaveBeenCalledWith(expect.stringContaining("snow-depth-layer"), "raster-opacity", 0.7);
+  });
+
+  it("loads the selected frame after an already-loaded map finishes loading tiles", () => {
+    const onInspect = vi.fn();
+    const onHover = vi.fn();
+    const view = render(<MapView snowTileUrl="base" onInspect={onInspect} onHover={onHover} />);
+    mapState.styleLoaded = false;
+    view.rerender(<MapView snowTileUrl="frame-1" onInspect={onInspect} onHover={onHover} />);
+    expect(mapState.sources.some((source) => (source.spec.tiles as string[])?.includes("frame-1"))).toBe(false);
+    expect(mapState.onceEvents.load).toBeUndefined();
+    mapState.styleLoaded = true;
+    act(() => mapState.onceEvents.idle?.forEach((callback) => callback()));
+    expect(mapState.sources.some((source) => (source.spec.tiles as string[])?.includes("frame-1"))).toBe(true);
   });
 
   it("shows a plain fallback when the configured basemap fails and keeps full attribution", () => {
