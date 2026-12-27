@@ -128,6 +128,18 @@ def latest_run(data_root: Path) -> tuple[dict[str, Any], Path] | None:
     return json.loads(manifest_path.read_text(encoding="utf-8")), manifest_path.parent
 
 
+def current_raster(manifest, run_dir, filename):
+    # Older releases have fixed GeoTIFF names. Only accept a sibling VRT.
+    vrt = Path(filename).with_suffix(".vrt")
+    if any(
+        Path(item["path"]).name == vrt.name
+        for item in manifest.get("outputs", {}).values()
+        if isinstance(item, dict) and item.get("path")
+    ):
+        return run_dir / vrt
+    return run_dir / filename
+
+
 def latest_metadata(data_root: Path) -> dict[str, Any]:
     run = latest_run(data_root)
     if run is None:
@@ -413,10 +425,10 @@ def snow_tile_response(
     spec = SNOW_SPECS.get(layer)
     if spec is None:
         raise HTTPException(status_code=404, detail="Unknown snow layer")
-    _manifest, run_dir = run
-    if current_id is not None and _manifest.get("run_id") != current_id:
+    manifest, run_dir = run
+    if current_id is not None and manifest.get("run_id") != current_id:
         raise HTTPException(status_code=404, detail="Snow publication is no longer current")
-    path = run_dir / spec.filename
+    path = current_raster(manifest, run_dir, spec.filename)
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"{spec.display_name} raster is missing")
     try:
@@ -462,9 +474,9 @@ def admin_preview_tile_response(
         raise HTTPException(
             status_code=404, detail="No current snow baseline is available for preview"
         )
-    _manifest, run_dir = run
-    baseline_path = run_dir / "snow_depth_snodas_30m.tif"
-    swe_path = run_dir / "swe_baseline_30m.tif"
+    manifest, run_dir = run
+    baseline_path = current_raster(manifest, run_dir, "snow_depth_snodas_30m.tif")
+    swe_path = current_raster(manifest, run_dir, "swe_baseline_30m.tif")
     if not baseline_path.is_file() or not swe_path.is_file():
         raise HTTPException(
             status_code=409,
@@ -501,7 +513,7 @@ def admin_preview_tile_response(
             static_dir(data_root) / "canopy_30m.tif", dst_transform, Resampling.bilinear
         ),
     }
-    reference = run_dir / "elevation_reference_30m.tif"
+    reference = current_raster(manifest, run_dir, "elevation_reference_30m.tif")
     elevation_reference = (
         _tile_array(reference, dst_transform, Resampling.bilinear)
         if reference.is_file()
@@ -530,14 +542,14 @@ def admin_preview_inspect(
             status_code=404, detail="No current snow baseline is available for preview"
         )
     manifest, run_dir = run
-    if not (run_dir / "snow_depth_snodas_30m.tif").is_file():
+    if not (current_raster(manifest, run_dir, "snow_depth_snodas_30m.tif")).is_file():
         raise HTTPException(
             status_code=409,
             detail="Current run predates draft preview inputs; publish a new sequence first",
         )
     cell = None
-    depth, cell = _sample(run_dir / "snow_depth_snodas_30m.tif", lat, lon, cell)
-    swe, _ = _sample(run_dir / "swe_baseline_30m.tif", lat, lon, cell)
+    depth, cell = _sample(current_raster(manifest, run_dir, "snow_depth_snodas_30m.tif"), lat, lon, cell)
+    swe, _ = _sample(current_raster(manifest, run_dir, "swe_baseline_30m.tif"), lat, lon, cell)
     terrain = {}
     for key, filename in {
         "elevation": "elevation_30m.tif",
@@ -557,7 +569,7 @@ def admin_preview_inspect(
         if math.isfinite(values["snow_depth"]) and math.isfinite(values["swe"])
         else float("nan")
     )
-    reference = run_dir / "elevation_reference_30m.tif"
+    reference = current_raster(manifest, run_dir, "elevation_reference_30m.tif")
     elevation_reference = (
         np_value(_sample(reference, lat, lon, cell)[0])
         if reference.is_file()
@@ -656,7 +668,7 @@ def inspect_snow_point(
         "sweCm": "swe_baseline_30m.tif",
     }.items():
         sampler = _sample_bilinear if key == "snowDepthCm" else _sample
-        value, cell = sampler(run_dir / filename, lat, lon, cell)
+        value, cell = sampler(current_raster(manifest, run_dir, filename), lat, lon, cell)
         samples[key] = value
 
     terrain_values = {}

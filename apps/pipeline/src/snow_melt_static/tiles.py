@@ -13,6 +13,17 @@ def model_windows(width, height, size=512):
             yield Window(col, row, min(size, width - col), min(size, height - row))
 
 
+def model_window(window, segment):
+    if segment is None:
+        return window
+    return Window(
+        window.col_off + segment.col_off,
+        window.row_off + segment.row_off,
+        window.width,
+        window.height,
+    )
+
+
 def process_tiles(width, height, calculate, write):
     # A Cloud Run task has two CPUs. Keep only one batch of results in memory.
     workers = int(os.getenv("SNOW_MELT_TILE_WORKERS", "2"))
