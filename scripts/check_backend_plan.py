@@ -1,4 +1,4 @@
-"""Reject deployment plans beyond container image, Firestore config, job timeout, and cron updates."""
+"""Reject deployment plans beyond declared container, job, Firestore, and cron updates."""
 
 import copy
 import json
@@ -20,6 +20,7 @@ API_FIRESTORE_ENV = {
     "CONDITION_REPORTS_BACKEND": "firestore",
     "GOOGLE_CLOUD_PROJECT": "project",
 }
+WORKER_TILE_WORKERS_ENV = {"SNOW_MELT_TILE_WORKERS": "2"}
 
 
 def without_path(value, path):
@@ -43,6 +44,17 @@ def without_expected_api_env_additions(before, after):
         current = [item for item in after_env if item.get("name") == name]
         if not previous and len(current) == 1 and current[0].get("value") == value:
             after_env.remove(current[0])
+    return after
+
+
+def without_expected_worker_env_additions(before, after):
+    before_env = before["template"][0]["template"][0]["containers"][0].get("env", [])
+    after_env = after["template"][0]["template"][0]["containers"][0].get("env", [])
+    for name, value in WORKER_TILE_WORKERS_ENV.items():
+        previous = [item for item in before_env if item.get("name") == name]
+        current = [item for item in after_env if item.get("name") == name]
+        if not previous and len(current) == 1 and current[0].get("value") == value:
+            after["template"][0]["template"][0]["containers"][0]["env"].remove(current[0])
     return after
 
 
@@ -80,6 +92,8 @@ def main():
             if address == "google_cloud_run_v2_service.api":
                 after = without_expected_api_env_additions(before, after)
             else:
+                before = without_expected_worker_env_additions(before, before)
+                after = without_expected_worker_env_additions(before, after)
                 before_task = before["template"][0]["template"][0]
                 after_task = after["template"][0]["template"][0]
                 if (before_task["timeout"], after_task["timeout"]) in {
