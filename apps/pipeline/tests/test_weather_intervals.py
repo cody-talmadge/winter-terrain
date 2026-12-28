@@ -162,6 +162,7 @@ def test_first_refresh_fills_elapsed_gap_and_publishes_forecast(monkeypatch, tmp
     )
     monkeypatch.setattr("snow_melt_static.forecast._validate_current_run", lambda *a: None)
     monkeypatch.setattr("snow_melt_static.forecast._validate_raster_frames", lambda *a: None)
+    monkeypatch.setattr("snow_melt_static.forecast._prepare_display_products", lambda *a, **k: None)
     published = publish_current_and_forecast(SimpleNamespace(processed_slug="mt_hood"))
     assert json.loads(pointer.read_text()) == published
     forecast_manifest = json.loads(Path(published["forecast_manifest_path"]).read_text())

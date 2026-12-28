@@ -28,7 +28,12 @@ IMMUTABLE_TILE_CACHE = "public, max-age=31536000, immutable"
 # browser as an RGBA PNG. Keep these values in sync with MapView's raster source.
 SNOW_TILE_SIZE = 512
 MAX_SNOW_TILE_ZOOM = 11
-# Public tile URLs include a renderer version (currently v7). Bump it whenever
+DISPLAY_MAX_TILE_ZOOM = 8
+DISPLAY_OUTPUTS = {
+    "modeled_depth": "snow_depth_modeled",
+    "baseline_depth": "snow_depth_baseline",
+}
+# Public tile URLs include a renderer version (currently v8). Bump it whenever
 # tile dimensions or encoding changes so cached PNGs keep their original format.
 SNOW_SPECS = {
     "modeled_depth": LayerSpec(
@@ -152,7 +157,7 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
         }
     manifest, _run_dir = run
     run_id = manifest.get("run_id")
-    tile_root = f"/api/tiles/v7/snow/{run_id}" if _safe_run_id(run_id) else "/api/tiles/snow"
+    tile_root = f"/api/tiles/v8/snow/{run_id}" if _safe_run_id(run_id) else "/api/tiles/snow"
     sources = [
         {
             "name": source.get("name"),
@@ -266,7 +271,7 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
                 "validTime": frame.get("valid_time"),
                 "label": _forecast_frame_label(frame, sequence),
                 "tileUrl": (
-                    f"/api/tiles/v7/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
+                    f"/api/tiles/v8/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
                     if versioned
                     else f"/api/tiles/forecast/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
                 ),
@@ -320,6 +325,18 @@ def _safe_run_id(value: Any) -> bool:
     return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_-]+", value))
 
 
+def _display_raster(run_dir: Path, filename: Any) -> Path | None:
+    """Only accept display products in the release directory; older releases fall back."""
+    if filename is None:
+        return None
+    if not isinstance(filename, str) or not filename or Path(filename).name != filename:
+        raise HTTPException(status_code=503, detail="Snow display raster is invalid")
+    path = run_dir / filename
+    if not path.is_file():
+        raise HTTPException(status_code=503, detail="Snow display raster is unavailable")
+    return path
+
+
 def forecast_tile_response(
     data_root: Path,
     frame_index: int,
@@ -329,6 +346,7 @@ def forecast_tile_response(
     *,
     current_id: str | None = None,
     forecast_id: str | None = None,
+    use_display: bool = False,
 ) -> Response:
     run = latest_forecast_run(data_root)
     if run is None:
@@ -354,6 +372,8 @@ def forecast_tile_response(
     if not isinstance(filename, str) or Path(filename).name != filename:
         raise HTTPException(status_code=404, detail="Forecast frame path is invalid")
     path = run_dir / filename
+    if use_display and z <= DISPLAY_MAX_TILE_ZOOM:
+        path = _display_raster(run_dir, frames[frame_index].get("display_depth_path")) or path
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Forecast frame raster is missing")
     try:
@@ -416,6 +436,7 @@ def snow_tile_response(
     layer: str = "modeled_depth",
     *,
     current_id: str | None = None,
+    use_display: bool = False,
 ) -> Response:
     if z < 0 or z > MAX_SNOW_TILE_ZOOM or x < 0 or y < 0 or x >= 2**z or y >= 2**z:
         raise HTTPException(status_code=404, detail="Snow tile is unavailable")
@@ -429,6 +450,10 @@ def snow_tile_response(
     if current_id is not None and manifest.get("run_id") != current_id:
         raise HTTPException(status_code=404, detail="Snow publication is no longer current")
     path = current_raster(manifest, run_dir, spec.filename)
+    if use_display and z <= DISPLAY_MAX_TILE_ZOOM:
+        output = manifest.get("outputs", {}).get(DISPLAY_OUTPUTS[layer], {})
+        if isinstance(output, dict):
+            path = _display_raster(run_dir, output.get("display_path")) or path
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"{spec.display_name} raster is missing")
     try:

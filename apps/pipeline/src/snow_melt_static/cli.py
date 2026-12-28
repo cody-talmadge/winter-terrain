@@ -10,6 +10,7 @@ import click
 from pyproj import Transformer
 from shapely.ops import transform as transform_geometry
 
+from snow_melt_static.backfill import backfill_display_rasters
 from snow_melt_static.boundaries import state_mask
 from snow_melt_static.download import download_to_cache, extract_first_matching
 from snow_melt_static.forecast import publish_current_and_forecast
@@ -342,6 +343,17 @@ def publish_sequence_command(region: str) -> None:
     config = load_region(region)
     try:
         published = publish_current_and_forecast(config)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(published, indent=2))
+
+
+@main.command("backfill-display")
+@click.option("--region", default="mt_hood", show_default=True)
+def backfill_display_command(region: str) -> None:
+    """Publish display rasters from the existing cloud release without rerunning the model."""
+    try:
+        published = backfill_display_rasters(load_region(region))
     except (FileNotFoundError, ValueError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(json.dumps(published, indent=2))

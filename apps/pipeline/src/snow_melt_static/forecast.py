@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -55,6 +56,8 @@ NDFD_GRIB_BASES = (
 )
 NWS_USER_AGENT = os.getenv("SNOW_MELT_NWS_USER_AGENT", "snow-melt-admin-console/0.1")
 MAX_SPATIAL_NODATA_FRACTION = 0.001
+DISPLAY_RESOLUTION_M = 200
+DISPLAY_CURRENT_OUTPUTS = ("snow_depth_modeled", "snow_depth_baseline")
 
 
 def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
@@ -321,6 +324,11 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     phase_start = _log_stage(
         "forecast_tiles", phase_start, steps=len(intervals), frames=len(frame_metadata)
     )
+    _prepare_display_products(
+        current_dir, current_manifest, sequence_dir, frame_metadata,
+        release=release if cloud else None,
+    )
+    phase_start = _log_stage("display_rasters", phase_start, frames=len(frame_metadata))
     last_frame_time = datetime.fromisoformat(frame_metadata[-1]["valid_time"])
     provenance = [
         {
@@ -455,6 +463,7 @@ def _publish_current_only(
     *,
     release=None,
 ) -> dict[str, Any]:
+    _prepare_display_products(current_dir, current_manifest, release=release)
     _validate_current_run(current_dir, processed_static_dir(region.processed_slug) / "dem_30m.tif")
     current_manifest_path = current_dir / "run_manifest.json"
     published = {
@@ -482,6 +491,93 @@ def _publish_current_only(
 
 
 SEGMENT_SIZE = 2048
+
+
+def _display_source(source: Path, release, layer: str, run_id: str):
+    """Point a local VRT at the already-uploaded segments on the data mount."""
+    if release is None or source.suffix != ".vrt":
+        return source, None
+    tree = ET.parse(source)
+    mount = Path(os.getenv("SNOW_MELT_PUBLISH_MOUNT", "/mnt/snow-data"))
+    segment_root = mount / release.path(run_id) / layer
+    for item in tree.findall(".//SourceFilename"):
+        item.text = str(segment_root / item.text)
+        item.set("relativeToVRT", "0")
+    with tempfile.NamedTemporaryFile(suffix=".vrt", dir=source.parent, delete=False) as temp:
+        temporary = Path(temp.name)
+    tree.write(temporary, encoding="utf-8")
+    return temporary, temporary
+
+
+def _write_display_raster(source: Path, destination: Path) -> dict[str, Any]:
+    """Downsample a validated depth output while preserving its full extent and nodata."""
+    with rasterio.open(source) as dataset:
+        if dataset.count != 1 or dataset.nodata != NODATA_FLOAT:
+            raise ValueError(f"Invalid display source: {source}")
+        if (
+            dataset.crs is None
+            or not dataset.crs.is_projected
+            or dataset.crs.linear_units != "metre"
+            or dataset.transform.b != 0
+            or dataset.transform.d != 0
+        ):
+            raise ValueError(f"Display source must use a north-up metre grid: {source}")
+        width = max(1, math.ceil(dataset.width * abs(dataset.transform.a) / DISPLAY_RESOLUTION_M))
+        height = max(1, math.ceil(dataset.height * abs(dataset.transform.e) / DISPLAY_RESOLUTION_M))
+        transform = dataset.transform * rasterio.Affine.scale(
+            dataset.width / width, dataset.height / height
+        )
+        profile = tiled_profile(dataset.profile)
+        profile.update(width=width, height=height, transform=transform, count=1)
+        values = dataset.read(1, out_shape=(height, width), resampling=Resampling.bilinear)
+        if not np.isfinite(values).all():
+            raise ValueError(f"Display raster contains non-finite values: {source}")
+        with rasterio.open(destination, "w", **profile) as output:
+            output.write(values, 1)
+    grid = raster_grid_signature(destination)
+    if grid["nodata"] != NODATA_FLOAT or grid["width"] != width or grid["height"] != height:
+        raise ValueError(f"Invalid display raster: {destination}")
+    return {"path": destination.name, "checksum_sha256": checksum_file(destination), "grid": grid}
+
+
+def _prepare_display_products(
+    current_dir: Path,
+    current_manifest: dict[str, Any],
+    sequence_dir: Path | None = None,
+    frames: list[dict[str, Any]] | None = None,
+    *,
+    release=None,
+) -> None:
+    """Build display products before the publication pointer can change."""
+    run_id = current_manifest["run_id"]
+
+    def create(directory, filename, layer):
+        started = time.monotonic()
+        source = directory / Path(filename).name
+        display = directory / f"{source.stem}_200m.display.tif"
+        readable, temporary = _display_source(source, release, layer, run_id)
+        try:
+            result = _write_display_raster(readable, display)
+            _log_stage("display_raster", started, layer=layer, source=source.name,
+                       bytes=display.stat().st_size)
+            return result
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    for key in DISPLAY_CURRENT_OUTPUTS:
+        record = current_manifest["outputs"][key]
+        result = create(current_dir, record["path"], "current")
+        record["display_path"] = result["path"]
+        record["display_checksum_sha256"] = result["checksum_sha256"]
+        record["display_grid"] = result["grid"]
+    (current_dir / "run_manifest.json").write_text(json.dumps(current_manifest, indent=2) + "\n")
+    if sequence_dir is not None:
+        for frame in frames or []:
+            result = create(sequence_dir, frame["depth_path"], "forecast")
+            frame["display_depth_path"] = result["path"]
+            frame["display_checksum_sha256"] = result["checksum_sha256"]
+            frame["display_grid"] = result["grid"]
 
 
 def _upload(bucket, name, path):
@@ -689,8 +785,22 @@ class _CloudRelease:
             published["release_id"] = release_id
             published["forecast_manifest_path"] = str(mount / prefix / "forecast/run_manifest.json")
             directories["forecast"] = sequence_dir
+        display_records = {
+            "current": [manifest["outputs"][key] for key in DISPLAY_CURRENT_OUTPUTS],
+        }
+        if sequence_dir is not None:
+            sequence = json.loads((sequence_dir / "run_manifest.json").read_text())
+            display_records["forecast"] = sequence["frames"]
         for layer, directory in directories.items():
             for path in sorted(directory.glob("*.vrt")):
+                _upload(self.bucket, f"{prefix}/{layer}/{path.name}", path)
+            for record in display_records[layer]:
+                name = record["display_depth_path" if layer == "forecast" else "display_path"]
+                if not isinstance(name, str) or Path(name).name != name:
+                    raise ValueError("Invalid display raster path")
+                path = directory / name
+                if not path.is_file() or checksum_file(path) != record["display_checksum_sha256"]:
+                    raise ValueError(f"Display raster missing or changed: {name}")
                 _upload(self.bucket, f"{prefix}/{layer}/{path.name}", path)
             _upload(
                 self.bucket, f"{prefix}/{layer}/run_manifest.json", directory / "run_manifest.json"

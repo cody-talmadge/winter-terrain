@@ -1,6 +1,6 @@
 # Winter Terrain
 
-Explore estimated snow depth and how it may change as snow melts or new snow falls. The Mt. Hood pilot remains available, and the project now includes a Pacific Northwest region spanning Oregon, Washington, and Idaho. The PNW uses a 300 m analysis grid as an initial regional-scale configuration; Mt. Hood remains at 30 m.
+Explore estimated snow depth and how it may change as snow melts or new snow falls. The Mt. Hood pilot remains available, and the project also includes a Pacific Northwest region spanning Oregon, Washington, and Idaho. Both regions use a 30 m model grid.
 
 <h3 align="center"><a href="https://winterterrain.com/">Open Winter Terrain →</a></h3>
 
@@ -42,7 +42,7 @@ flowchart LR
 ```
 
 - **Align the inputs once.** The Python pipeline uses Rasterio and NumPy to align the source data to a shared grid. It writes the current estimate and forecast frames as GeoTIFFs, with manifests that record the source timestamps, model settings, and output files. See the [current model](apps/pipeline/src/snow_melt_static/snow.py) and [forecast pipeline](apps/pipeline/src/snow_melt_static/forecast.py).
-- **Serve the published rasters through the API.** FastAPI reads the published rasters for map tiles and point inspection. Tile URLs include run IDs so a cached tile can stay tied to the run that produced it. The TypeScript frontend uses React and MapLibre to display the depth layer and timeline. See the [API routes](apps/api/src/snow_melt_api/main.py), [tile cache test](apps/api/tests/test_tile_cache.py), and [map frontend](apps/web).
+- **Serve the published rasters through the API.** Each publication includes a 200 m display raster derived from each detailed snow-depth frame. FastAPI uses those smaller rasters through zoom 8, and the detailed rasters for closer views and point inspection. Tile URLs include run IDs and renderer versions so cached tiles stay tied to their publication and rendering. The TypeScript frontend uses React and MapLibre to display the depth layer and timeline. See the [API routes](apps/api/src/snow_melt_api/main.py), [tile cache test](apps/api/tests/test_tile_cache.py), and [map frontend](apps/web).
 - **Validate each run before it goes live.** The protected admin console can preview model settings and trigger a fixed publish job. The job validates the new rasters before switching the publication pointer. If a run fails validation, the previous release stays live. The cloud setup uses Cloud Run, private Cloud Storage, and Cloudflare Pages. See the [forecast timing and publication tests](apps/pipeline/tests/test_forecast_timing.py), [admin workflow](docs/admin-console.md), and [deployment guide](docs/public-beta-deployment.md).
 
 ## Terrain detail compared with OpenSnow

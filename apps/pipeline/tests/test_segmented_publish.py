@@ -14,7 +14,9 @@ from snow_melt_static import forecast, snow
 from snow_melt_static.regions import load_region
 
 
-@pytest.mark.parametrize("failure", [None, "missing", "conflict"])
+@pytest.mark.parametrize(
+    "failure", [None, "missing", "display", "display_missing", "corrupt_display", "conflict"]
+)
 def test_segmented_publication(tmp_path, monkeypatch, failure):
     region = load_region("pnw")
     static = tmp_path / "processed/static/pnw"
@@ -53,6 +55,8 @@ def test_segmented_publication(tmp_path, monkeypatch, failure):
 
         def exists(self, **kwargs):
             if failure == "missing" and "512_0" in str(self.path):
+                return False
+            if failure == "display_missing" and self.path.name.endswith(".display.tif"):
                 return False
             return self.path.exists()
 
@@ -128,8 +132,23 @@ def test_segmented_publication(tmp_path, monkeypatch, failure):
     monkeypatch.setattr(forecast, "_get_ndfd_intervals", lambda *a, **k: (metadata, [weather]))
     monkeypatch.setattr(forecast, "get_analyses", lambda *a: ([], transform, crs))
     monkeypatch.setenv("SNOW_MELT_PUBLISH_MODE", "gcs")
+    if failure == "display":
+        def fail_display(*args, **kwargs):
+            raise OSError("display raster failed")
+
+        monkeypatch.setattr(forecast, "_write_display_raster", fail_display)
+    if failure == "corrupt_display":
+        write_display = forecast._write_display_raster
+
+        def corrupt_display(source, destination):
+            result = write_display(source, destination)
+            with destination.open("ab") as output:
+                output.write(b"changed")
+            return result
+
+        monkeypatch.setattr(forecast, "_write_display_raster", corrupt_display)
     if failure:
-        with pytest.raises(OSError):
+        with pytest.raises(ValueError if failure == "corrupt_display" else OSError):
             forecast.publish_current_and_forecast(region)
         assert pointer.read_text() == "previous"
         return
@@ -144,8 +163,9 @@ def test_segmented_publication(tmp_path, monkeypatch, failure):
     for key in ("current_manifest_path", "forecast_manifest_path"):
         remote = Path(published[key]).parent
         original = Path(local[key]).parent
-        assert len(list(remote.glob("*.vrt"))) == len(list(original.glob("*.tif")))
-        for path in original.glob("*.tif"):
+        full_resolution = [path for path in original.glob("*.tif") if not path.name.endswith(".display.tif")]
+        assert len(list(remote.glob("*.vrt"))) == len(full_resolution)
+        for path in full_resolution:
             with (
                 rasterio.open(path) as expected,
                 rasterio.open(remote / path.with_suffix(".vrt").name) as actual,
@@ -153,3 +173,13 @@ def test_segmented_publication(tmp_path, monkeypatch, failure):
                 assert actual.descriptions == expected.descriptions
                 assert actual.nodata == expected.nodata
                 np.testing.assert_array_equal(actual.read(), expected.read())
+        display_files = list(original.glob("*.display.tif"))
+        assert len(display_files) == (2 if key == "current_manifest_path" else len(full_resolution))
+        for path in display_files:
+            with rasterio.open(path) as expected, rasterio.open(remote / path.name) as actual:
+                assert actual.crs == expected.crs
+                assert actual.transform == expected.transform
+                assert 0 < actual.transform.a <= 200
+                assert 0 < -actual.transform.e <= 200
+                assert actual.nodata == -9999
+                np.testing.assert_allclose(actual.read(), expected.read(), atol=1e-5)

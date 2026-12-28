@@ -168,7 +168,7 @@ resource "google_cloud_run_v2_job" "admin" {
 
     template {
       service_account       = google_service_account.worker.email
-      timeout               = "7200s"
+      timeout               = "10800s"
       max_retries           = 0
       execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
 
@@ -276,7 +276,7 @@ resource "google_cloud_run_v2_job" "scheduled" {
 
     template {
       service_account       = google_service_account.worker.email
-      timeout               = "7200s"
+      timeout               = "10800s"
       max_retries           = 0
       execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
 
