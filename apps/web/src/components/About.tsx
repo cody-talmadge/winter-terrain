@@ -46,7 +46,7 @@ export function About() {
       </section>
       <section>
         <h2>Feedback and project details</h2>
-        <p>Share feedback or report an issue through <a href={`${repo}/issues`}>GitHub issues</a>, or visit the <a href={repo}>project repository</a> for the model notes and source code. Issues are public, so avoid posting private information.</p>
+        <p>Share feedback or report a problem by emailing <a href="mailto:feedback@winterterrain.com">feedback@winterterrain.com</a> or opening a <a href={`${repo}/issues`}>GitHub issue</a>. Issues are public, so avoid posting private information. Visit the <a href={repo}>project repository</a> for the model notes and source code.</p>
         <p>The map can request your device location when you choose “Locate me.” Map and inspection requests reach the services used to provide them. Condition reports are handled separately from public GitHub issues.</p>
       </section>
     </div>

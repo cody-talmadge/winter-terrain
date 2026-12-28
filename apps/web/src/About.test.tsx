@@ -14,7 +14,8 @@ describe("About navigation", () => {
     expect(screen.getByRole("heading", { name: "About Winter Terrain" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute("href", "/?example=1#10/45.3735/-121.6959");
     expect(screen.getByRole("link", { name: "About" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "GitHub issues" })).toHaveAttribute("href", "https://github.com/cody-talmadge/snow-coverage/issues");
+    expect(screen.getByRole("link", { name: "feedback@winterterrain.com" })).toHaveAttribute("href", "mailto:feedback@winterterrain.com");
+    expect(screen.getByRole("link", { name: "GitHub issue" })).toHaveAttribute("href", "https://github.com/cody-talmadge/snow-coverage/issues");
     expect(screen.getByRole("heading", { name: "How do I report conditions?" })).toBeInTheDocument();
     expect(screen.getByText(/Reports are private to the site owner/)).toBeInTheDocument();
     expect(screen.queryByText(/does not currently provide an in-app feedback or reporting form/)).not.toBeInTheDocument();

@@ -12,7 +12,7 @@ Explore estimated snow depth and how it may change as snow melts or new snow fal
 
 I built this to plan cross-country ski and gravel bike routes around Mt. Hood. Snow can hold on one slope while a nearby valley clears. Click a spot to see its current estimated depth, or drag the timeline to see where snow may melt back or build up again.
 
-The [About page](https://winterterrain.com/about) explains the data, refresh timing, and limits. For feedback or problem reports, use [GitHub issues](https://github.com/cody-talmadge/snow-coverage/issues); reports there are public.
+The [About page](https://winterterrain.com/about) explains the data, refresh timing, and limits. For feedback or problem reports, email [feedback@winterterrain.com](mailto:feedback@winterterrain.com) or use [GitHub issues](https://github.com/cody-talmadge/snow-coverage/issues); reports there are public.
 
 The selected region covers either the Mt. Hood pilot or Oregon, Washington, and Idaho; neither is a complete route or road condition map. The model does not include road maintenance, plowing, grooming, or closures. Check current conditions and official road, trail, weather, and avalanche information before heading out.
 
