@@ -182,6 +182,10 @@ resource "google_cloud_run_v2_job" "admin" {
           value = "admin"
         }
         env {
+          name  = "SNOW_MELT_TILE_WORKERS"
+          value = "2"
+        }
+        env {
           name  = "SNOW_MELT_REGION"
           value = var.snow_region
         }
@@ -284,6 +288,10 @@ resource "google_cloud_run_v2_job" "scheduled" {
         env {
           name  = "SNOW_MELT_JOB_KIND"
           value = "scheduled"
+        }
+        env {
+          name  = "SNOW_MELT_TILE_WORKERS"
+          value = "2"
         }
         env {
           name  = "SNOW_MELT_REGION"
