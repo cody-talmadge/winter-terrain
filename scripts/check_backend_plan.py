@@ -82,7 +82,9 @@ def main():
             else:
                 before_task = before["template"][0]["template"][0]
                 after_task = after["template"][0]["template"][0]
-                if before_task["timeout"] == "3600s" and after_task["timeout"] == "7200s":
+                if (before_task["timeout"], after_task["timeout"]) in {
+                    ("3600s", "7200s"), ("7200s", "10800s")
+                }:
                     after_task["timeout"] = before_task["timeout"]
         except (KeyError, IndexError, TypeError):
             raise SystemExit(f"Unexpected resource structure: {address}") from None

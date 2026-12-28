@@ -76,6 +76,21 @@ def versioned_snow_tile(current_id: str, layer: str, z: int, x: int, y: int):
     return snow_tile_response(get_data_root(), z, x, y, layer, current_id=current_id)
 
 
+@app.get("/api/tiles/v8/forecast/{current_id}/{forecast_id}/{frame}/{z}/{x}/{y}.png")
+def display_forecast_tile(current_id: str, forecast_id: str, frame: int, z: int, x: int, y: int):
+    return forecast_tile_response(
+        get_data_root(), frame, z, x, y,
+        current_id=current_id, forecast_id=forecast_id, use_display=True,
+    )
+
+
+@app.get("/api/tiles/v8/snow/{current_id}/{layer}/{z}/{x}/{y}.png")
+def display_snow_tile(current_id: str, layer: str, z: int, x: int, y: int):
+    return snow_tile_response(
+        get_data_root(), z, x, y, layer, current_id=current_id, use_display=True
+    )
+
+
 @app.get("/api/forecast/inspect")
 def forecast_point(
     frame: int,

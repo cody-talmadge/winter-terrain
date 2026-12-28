@@ -2,9 +2,20 @@
 
 This runbook deploys Winter Terrain as a small public beta. It uses Cloudflare Pages for the static React UI and same-origin API proxy, Cloud Run for the API and two pipeline jobs, Cloud Storage for private data/control files, and Cloud Scheduler for twice-daily forecast refreshes. Terraform manages the GCP resources. Cloudflare Pages and Access are configured in Cloudflare because they are outside the Google provider here. `snow_region` selects either `mt_hood` or `pnw`; PNW frontend builds also need `VITE_REGION=pnw`.
 
-The snow model and forecast are experimental. This is a deployment path, not a scientific validation sign-off. The public app must retain that qualification and show data freshness. Terraform now defaults `snow_region` to `pnw`; upload the PNW static data before applying so the new API revision has its region files available. The PNW region uses a 300 m grid.
+The snow model and forecast are experimental. This is a deployment path, not a scientific validation sign-off. The public app must retain that qualification and show data freshness. Terraform now defaults `snow_region` to `pnw`; upload the PNW static data before applying so the new API revision has its region files available. The PNW region uses a 30 m model grid and 200 m display rasters for low-zoom snow tiles.
 
 ## Check production job duration
+
+Publication creates 200 m display rasters from the completed detailed outputs before switching the publication pointer. The `display_rasters` stage in the pipeline logs records the additional time for forecast releases. The Terraform job timeout is three hours; monitor duration and scratch usage for the first production runs after this change.
+
+To add display rasters to the current published forecast without rerunning the model, execute the deployed scheduled job once with an execution-only override:
+
+```bash
+gcloud run jobs execute snow-melt-scheduled-publish --region=us-west1 \
+  --update-env-vars=SNOW_MELT_JOB_KIND=backfill --wait
+```
+
+The backfill acquires the normal publication lock and fails if another job is active. It creates a new release with new tile URLs, preserving the existing model timestamps and pointing its detailed VRTs at the source release's immutable segments. **Retain that source release** while the backfilled release is current. The publication pointer changes only after the display rasters have been generated, validated, and uploaded; if another publication changes the pointer first, the backfill fails rather than replacing it. If the current release already has display rasters, the command reports that it skipped the backfill.
 
 The protected Admin console's Job history shows elapsed pipeline time for both manual and scheduled runs. Cloud Run workers also write a structured `snow_pipeline_job_finished` log entry with `duration_seconds`, `status`, `job_type`, and `region`.
 

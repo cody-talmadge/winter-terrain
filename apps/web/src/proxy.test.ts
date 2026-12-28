@@ -10,9 +10,11 @@ describe("Pages API proxy", () => {
     const env = { API_ORIGIN: "https://origin.example" };
     await onRequest({ request: new Request("https://example.com/api/tiles/v7/forecast/current/forecast/1/10/1/1.png"), env });
     expect(fetchMock.mock.calls[0][1]).toEqual({ cf: { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } } });
+    await onRequest({ request: new Request("https://example.com/api/tiles/v8/forecast/current/forecast/1/10/1/1.png"), env });
+    expect(fetchMock.mock.calls[1][1]).toEqual({ cf: { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } } });
     await onRequest({ request: new Request("https://example.com/api/admin/preview/tiles/10/1/1.png"), env });
-    expect(fetchMock.mock.calls[1]).toHaveLength(1);
-    await onRequest({ request: new Request("https://example.com/api/tiles/forecast/1/10/1/1.png"), env });
     expect(fetchMock.mock.calls[2]).toHaveLength(1);
+    await onRequest({ request: new Request("https://example.com/api/tiles/forecast/1/10/1/1.png"), env });
+    expect(fetchMock.mock.calls[3]).toHaveLength(1);
   });
 });

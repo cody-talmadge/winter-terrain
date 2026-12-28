@@ -11,6 +11,7 @@ from typing import Any
 
 from google.api_core.exceptions import GoogleAPIError
 
+from snow_melt_static.backfill import backfill_display_rasters
 from snow_melt_static.forecast import publish_current_and_forecast
 from snow_melt_static.input_cache import expire_cloud_inputs
 from snow_melt_static.manifest import utc_now
@@ -162,6 +163,17 @@ def _execute(job: dict[str, Any], *, owns_lock: bool) -> int:
 
 def main() -> None:
     kind = os.getenv("SNOW_MELT_JOB_KIND", "admin").strip().lower()
+    if kind == "backfill":
+        job_id = uuid.uuid4().hex
+        if not _acquire_lock(job_id):
+            raise RuntimeError("Cannot backfill while another publication is active")
+        try:
+            region_id = os.getenv("SNOW_MELT_REGION", "mt_hood").strip() or "mt_hood"
+            result = backfill_display_rasters(load_region(region_id))
+            print(json.dumps({"event": "snow_display_backfill_finished", "publication": result}), flush=True)
+        finally:
+            _release_lock(job_id)
+        return
     if kind == "admin":
         job = _pending_admin_job()
         if job is None:
@@ -173,7 +185,7 @@ def main() -> None:
         return
 
     if kind != "scheduled":
-        raise RuntimeError("SNOW_MELT_JOB_KIND must be admin or scheduled")
+        raise RuntimeError("SNOW_MELT_JOB_KIND must be admin, scheduled, or backfill")
     job_id = uuid.uuid4().hex
     if not _acquire_lock(job_id):
         print("Skipped scheduled run: another generation is already active")
