@@ -67,9 +67,8 @@ def test_latest_metadata_returns_snow_run(tmp_path, monkeypatch: pytest.MonkeyPa
     body = response.json()
     assert body["modelVersion"] == "snow-heuristic-v0"
     assert body["runTimestamp"] == "2026-04-23T12:00:00+00:00"
-    assert body["tileUrl"] == "/api/tiles/snow/{z}/{x}/{y}.png"
-    assert [layer["id"] for layer in body["snowLayers"]] == ["modeled_depth", "baseline_depth"]
-    assert body["snowLayers"][1]["tileUrl"] == "/api/tiles/snow/baseline_depth/{z}/{x}/{y}.png"
+    assert "tileUrl" not in body
+    assert "snowLayers" not in body
 
 
 def test_debug_layers_returns_available_layers(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -210,3 +209,36 @@ def test_forecast_frame_labels_distinguish_analyzed_and_filled_periods():
     assert _forecast_frame_label(frame, sequence) == "Estimate with forecast-filled weather"
     frame["valid_time"] = "2026-12-07T18:00:00Z"
     assert _forecast_frame_label(frame, sequence) == "Forecast"
+
+
+def test_public_snow_routes_never_serve_current_rasters(monkeypatch):
+    from snow_melt_api import snow_layers
+
+    monkeypatch.setattr(snow_layers, "latest_run", lambda _: (_ for _ in ()).throw(AssertionError("current raster accessed")))
+    for url in (
+        "/api/tiles/snow/1/0/0.png",
+        "/api/tiles/snow/modeled_depth/1/0/0.png",
+        "/api/tiles/v7/snow/current/modeled_depth/1/0/0.png",
+        "/api/tiles/v8/snow/current/modeled_depth/1/0/0.png",
+    ):
+        assert client.get(url).status_code == 404
+
+
+def test_public_inspection_requires_first_frame_and_uses_its_depth(monkeypatch):
+    from fastapi import HTTPException
+
+    from snow_melt_api import main
+
+    monkeypatch.setattr(main, "inspect_snow_point", lambda *args: {
+        "snowDepthCm": 99, "snowDepthIn": 39, "baselineSnowDepthCm": 80,
+        "snowProbability": 1, "snowBinary": 1, "sweCm": 5, "terrain": {},
+    })
+    monkeypatch.setattr(main, "forecast_inspect", lambda *args: {"snowDepthCm": 10, "snowDepthIn": 4})
+    result = client.get("/api/inspect?lat=45&lon=-121").json()
+    assert result == {"snowDepthCm": 10, "snowDepthIn": 4, "terrain": {}}
+
+    def unavailable(*args):
+        raise HTTPException(status_code=404, detail="Forecast frame is unavailable")
+
+    monkeypatch.setattr(main, "forecast_inspect", unavailable)
+    assert client.get("/api/inspect?lat=45&lon=-121").status_code == 404

@@ -159,26 +159,12 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Admin" })).not.toBeInTheDocument();
   });
 
-  it("adds the published modeled snow raster without legacy live adjustments", async () => {
+  it("does not display the live raster when the forecast is unavailable", async () => {
     render(<App />);
-
-    await waitFor(() => {
-      expect(addSource).toHaveBeenCalledWith(expect.stringMatching(/^snow-depth-source-/), {
-        type: "raster",
-        tiles: [
-          "/api/tiles/snow/modeled_depth/{z}/{x}/{y}.png"
-        ],
-        tileSize: 512,
-        maxzoom: 11
-      });
-      expect(addLayer).toHaveBeenCalledWith(expect.objectContaining({
-        type: "raster",
-        paint: expect.objectContaining({ "raster-opacity": 0.7 })
-      }));
-    });
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/forecast/latest"));
+    await screen.findByText("No current snow run is available yet.");
+    expect(addSource).not.toHaveBeenCalledWith(expect.stringMatching(/^snow-depth-source-/), expect.anything());
     expect(screen.getByText("Snow depth (inches)")).toBeInTheDocument();
-    expect(document.querySelector(".snow-legend-band span")).toHaveStyle({ backgroundColor: "#d8e8c8" });
-    expect(document.querySelector(".snow-legend-band span i")).toHaveStyle({ opacity: "0.7" });
   });
 
   it("waits for the forecast before loading the initial selected frame", async () => {
@@ -288,7 +274,7 @@ describe("App", () => {
         { step: 0, validTime: "2026-12-07T06:00:00Z", label: "SNODAS estimate", tileUrl: "/current" },
         { step: 1, validTime: "2026-12-07T18:00:00Z", label: "Forecast", tileUrl: "/forecast" }
       ] }) };
-      if (url.includes("/api/forecast/inspect?")) return { ok: true, json: async () => ({ frameIndex: 1, validTime: "2026-12-07T18:00:00Z", snowDepthCm: 31.5, snowDepthIn: 12.4 }) };
+      if (url.includes("/api/forecast/inspect?")) return { ok: true, json: async () => ({ snowDepthIn: url.includes("frame=0") ? 8 : 12.4 }) };
       if (url.includes("/api/inspect?")) return { ok: true, json: async () => ({ lat: 45.3, lon: -121.7, cell: { row: 1, col: 2 }, modelVersion: "test", runTimestamp: "2026-12-07T06:00:00Z", binaryThreshold: 0.5, snowProbability: 0.8, snowBinary: 1, snowDepthIn: 8, baselineSnowDepthCm: 20, sweCm: 10, terrain: { elevationM: 1500 } }) };
       return { ok: true, json: async () => ({ region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T06:00:00Z", sources: [], tileUrl: "/current" }) };
     }));
@@ -384,11 +370,13 @@ describe("App", () => {
   });
 
   it("highlights the hovered depth range and clears it when the mouse leaves", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const payload = url.endsWith("/api/forecast/latest")
-          ? { available: false, snapshots: [] }
-          : { region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T02:00:00Z", sources: [], tileUrl: "/current" };
+          ? { available: true, snapshots: [{ step: 0, validTime: "2026-12-07T02:00:00Z", label: "Current", tileUrl: "/current" }] }
+          : { region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T02:00:00Z", sources: [] };
       return { ok: true, json: async () => payload };
     }));
     render(<App />);

@@ -29,7 +29,7 @@ def test_versioned_tiles_never_serve_a_different_publication(tmp_path: Path, mon
 
     metadata = client.get("/api/metadata/latest").json()
     forecast_metadata = client.get("/api/forecast/latest").json()
-    assert metadata["tileUrl"] == "/api/tiles/v8/snow/current-a/modeled_depth/{z}/{x}/{y}.png"
+    assert "tileUrl" not in metadata
     assert (
         forecast_metadata["snapshots"][0]["tileUrl"]
         == "/api/tiles/v8/forecast/current-a/forecast-a/0/{z}/{x}/{y}.png"
@@ -37,14 +37,12 @@ def test_versioned_tiles_never_serve_a_different_publication(tmp_path: Path, mon
 
     snow_url = "/api/tiles/v7/snow/current-a/modeled_depth/10/163/366.png"
     forecast_url = "/api/tiles/v7/forecast/current-a/forecast-a/0/10/163/366.png"
-    for url in (snow_url, forecast_url):
+    assert client.get(snow_url).status_code == 404
+    for url in (forecast_url,):
         response = client.get(url)
         assert response.status_code == 200
         assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
-    assert (
-        client.get("/api/tiles/snow/modeled_depth/10/163/366.png").headers["cache-control"]
-        == "no-cache"
-    )
+    assert client.get("/api/tiles/snow/modeled_depth/10/163/366.png").status_code == 404
     assert client.get("/api/tiles/forecast/0/10/163/366.png").headers["cache-control"] == "no-cache"
 
     current["run_id"] = "current-b"
@@ -79,15 +77,10 @@ def test_display_tiles_select_by_zoom_and_preserve_v7(tmp_path: Path, monkeypatc
     monkeypatch.setattr(snow_layers, "_reproject_band", lambda source, dst, transform, resampling: dst.fill(1))
     client = TestClient(app)
     forecast_root = "/api/tiles/{}/forecast/current-a/forecast-a/0/{}/1/1.png"
-    snow_root = "/api/tiles/{}/snow/current-a/modeled_depth/{}/1/1.png"
     for url, expected in (
         (forecast_root.format("v8", 8), "display.tif"),
         (forecast_root.format("v8", 9), "frame.tif"),
         (forecast_root.format("v7", 8), "frame.tif"),
-        (snow_root.format("v8", 8), "current-display.tif"),
-        (snow_root.format("v8", 9), "snow_depth_modeled_30m.tif"),
-        (snow_root.format("v7", 8), "snow_depth_modeled_30m.tif"),
-        ("/api/tiles/v8/snow/current-a/baseline_depth/8/1/1.png", "baseline-display.tif"),
     ):
         assert client.get(url).status_code == 200
         assert opened[-1] == expected

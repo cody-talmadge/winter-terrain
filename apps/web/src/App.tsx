@@ -10,8 +10,7 @@ import {
   type ForecastMetadata,
   type ForecastSnapshot,
   type ModelMetadata,
-  type SnowInspectResult,
-  type SnowLayer
+  type SnowInspectResult
 } from "./lib/metadata";
 import { selectTimelineFrames } from "./lib/metadata";
 import { API_BASE_URL } from "./lib/config";
@@ -165,11 +164,6 @@ function MapApp() {
     };
   }, []);
 
-  const snowLayers = metadata?.snowLayers ?? defaultSnowLayers(metadata?.tileUrl);
-  const modeledLayer = snowLayers.find((layer) => layer.id === "modeled_depth") ?? snowLayers[0] ?? null;
-  const currentTileUrl = withPublicationVersion(
-    absoluteApiUrl(modeledLayer?.tileUrl ?? metadata?.tileUrl), metadata?.runTimestamp
-  );
   const snapshots = useMemo(() => getValidSnapshots(forecast), [forecast]);
   const stale = isForecastStale(forecast, metadata);
   const frameIntervalHours = forecast?.frameIntervalHours && forecast.frameIntervalHours > 0 ? forecast.frameIntervalHours : 12;
@@ -185,18 +179,12 @@ function MapApp() {
   const sourceTime = (!stale && forecast?.sourceValidTime) || metadata?.sources.find((source) => source.name === "NOHRSC Snow Depth")?.timestamp;
   const estimateLabel = sourceTime ? "SNODAS estimate" : "Current estimate";
   const initialDataLoading = (metadataLoading && !metadata) || (forecastLoading && !forecast);
-  const snowTileUrl = initialDataLoading ? null : clockSelection.allFuture
-    ? currentTileUrl
-    : selectedSnapshot?.step === 0
-    ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp) ?? currentTileUrl
-    : selectedSnapshot
-      ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp)
-      : currentTileUrl;
+  const snowTileUrl = !initialDataLoading && !clockSelection.allFuture && selectedSnapshot
+    ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp)
+    : null;
   const nextSnapshot = usableSnapshots[selectedIndex + 1];
   const nextSnowTileUrl = nextSnapshot
-    ? nextSnapshot.step === 0
-      ? withPublicationVersion(absoluteApiUrl(nextSnapshot.tileUrl), forecast?.currentRunTimestamp) ?? currentTileUrl
-      : withPublicationVersion(absoluteApiUrl(nextSnapshot.tileUrl), forecast?.currentRunTimestamp)
+    ? withPublicationVersion(absoluteApiUrl(nextSnapshot.tileUrl), forecast?.currentRunTimestamp)
     : null;
   const onTileStatus = useCallback((status: "loading" | "loaded" | "error") => setTileStatus(status), []);
 
@@ -259,10 +247,11 @@ function MapApp() {
     if (!inspectLocation) return;
     let active = true;
     const snapshot = selectedSnapshot;
-    const forecastFrame = snapshot && snapshot.step > 0 && !snapshot.held ? snapshot.step : null;
+    const forecastFrame = snapshot && !clockSelection.allFuture ? snapshot.step : null;
     setInspectState("loading");
     setInspect(null);
     setForecastDepthIn(undefined);
+    if (forecastFrame === null) { setInspectState("unavailable"); return; }
     const currentRequest = fetchSnowInspect(inspectLocation.lat, inspectLocation.lon);
     const depthRequest = forecastFrame === null
       ? Promise.resolve(null)
@@ -281,7 +270,7 @@ function MapApp() {
         setInspectState(status === 404 && message.includes("outside") ? "outside" : status === 404 ? "unavailable" : "error");
       });
     return () => { active = false; };
-  }, [inspectLocation, selectedSnapshot]);
+  }, [inspectLocation, selectedSnapshot, clockSelection.allFuture]);
   const handleHover = useCallback((location: { lat: number; lon: number; zoom: number } | null) => {
     if (!location) setActiveBand(null);
     setHoverLocation(location);
@@ -386,7 +375,7 @@ function MapApp() {
           </div>
         ) : (
           <div role="status" className="text-xs text-white/80">
-            {metadataLoading || forecastLoading ? "Loading snow data…" : clockSelection.expired && !clockSelection.allFuture ? `Latest estimate from ${formatTime(clockSelection.expired.validTime)}; ${Math.max(0, Math.floor((now - Date.parse(clockSelection.expired.validTime!)) / 3_600_000))} hours old. Data may be out of date.` : clockSelection.allFuture ? "Forecast frames are all in the future; showing the latest available snow estimate." : metadataError ? "Snow data could not be loaded." : !metadata?.runTimestamp ? "No current snow run is available yet." : forecastError || stale || (forecast && !forecast.available) ? "Forecast unavailable. Showing the latest estimate." : "Showing the latest snow estimate."}
+            {metadataLoading || forecastLoading ? "Loading snow data…" : clockSelection.expired && !clockSelection.allFuture ? `Latest estimate from ${formatTime(clockSelection.expired.validTime)}; ${Math.max(0, Math.floor((now - Date.parse(clockSelection.expired.validTime!)) / 3_600_000))} hours old. Data may be out of date.` : clockSelection.allFuture ? "Snow data is unavailable until the first forecast frame." : metadataError ? "Snow data could not be loaded." : !metadata?.runTimestamp ? "No current snow run is available yet." : forecastError || stale || (forecast && !forecast.available) ? "Forecast unavailable. Snow data is unavailable." : "Snow data is unavailable."}
           </div>
         )}
         {tileStatus === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">Map layer unavailable. The previous image may still be displayed.</p> : null}
@@ -400,10 +389,7 @@ function MapApp() {
   );
 }
 
-function defaultSnowLayers(tileUrl: string | undefined): SnowLayer[] {
-  if (!tileUrl) return [];
-  return [{ id: "modeled_depth", displayName: "Modeled depth", units: "cm", valueRange: [0, 635], colorRamp: "snow_depth", tileUrl }];
-}
+
 
 function absoluteApiUrl(url: string | undefined) {
   if (!url) return null;

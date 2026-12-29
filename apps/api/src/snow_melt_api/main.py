@@ -2,7 +2,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from snow_melt_api.admin import router as admin_router
@@ -19,7 +19,6 @@ from snow_melt_api.snow_layers import (
     forecast_tile_response,
     inspect_snow_point,
     latest_forecast_metadata,
-    snow_tile_response,
 )
 from snow_melt_api.snow_layers import (
     latest_metadata as snow_latest_metadata,
@@ -73,7 +72,7 @@ def versioned_forecast_tile(current_id: str, forecast_id: str, frame: int, z: in
 
 @app.get("/api/tiles/v7/snow/{current_id}/{layer}/{z}/{x}/{y}.png")
 def versioned_snow_tile(current_id: str, layer: str, z: int, x: int, y: int):
-    return snow_tile_response(get_data_root(), z, x, y, layer, current_id=current_id)
+    raise HTTPException(status_code=404, detail="Snow tile is unavailable")
 
 
 @app.get("/api/tiles/v8/forecast/{current_id}/{forecast_id}/{frame}/{z}/{x}/{y}.png")
@@ -86,9 +85,7 @@ def display_forecast_tile(current_id: str, forecast_id: str, frame: int, z: int,
 
 @app.get("/api/tiles/v8/snow/{current_id}/{layer}/{z}/{x}/{y}.png")
 def display_snow_tile(current_id: str, layer: str, z: int, x: int, y: int):
-    return snow_tile_response(
-        get_data_root(), z, x, y, layer, current_id=current_id, use_display=True
-    )
+    raise HTTPException(status_code=404, detail="Snow tile is unavailable")
 
 
 @app.get("/api/forecast/inspect")
@@ -119,7 +116,7 @@ def snow_tile(
     x: int,
     y: int,
 ):
-    return snow_tile_response(get_data_root(), z, x, y)
+    raise HTTPException(status_code=404, detail="Snow tile is unavailable")
 
 
 @app.get("/api/tiles/snow/{layer}/{z}/{x}/{y}.png")
@@ -129,7 +126,7 @@ def snow_layer_tile(
     x: int,
     y: int,
 ):
-    return snow_tile_response(get_data_root(), z, x, y, layer)
+    raise HTTPException(status_code=404, detail="Snow tile is unavailable")
 
 
 @app.get("/api/inspect")
@@ -137,7 +134,12 @@ def snow_inspect(
     lat: float,
     lon: float,
 ) -> dict[str, Any]:
-    return inspect_snow_point(get_data_root(), lat, lon)
+    frame = forecast_inspect(get_data_root(), 0, lat, lon)
+    point = inspect_snow_point(get_data_root(), lat, lon)
+    for key in ("snowDepthCm", "snowDepthIn", "snowProbability", "snowBinary", "baselineSnowDepthCm", "sweCm"):
+        point.pop(key, None)
+    point.update(snowDepthCm=frame["snowDepthCm"], snowDepthIn=frame["snowDepthIn"])
+    return point
 
 
 @app.get("/api/debug/inspect")
