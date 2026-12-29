@@ -109,6 +109,8 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     const failedSources = failedSourcesRef.current;
     let styleLoaded = false;
     let fallbackApplied = false;
+    let draggedSinceLastClick = false;
+    let dragResetTimeout: number | undefined;
 
     const activatePendingSnow = () => {
       const pending = pendingSnowRef.current;
@@ -230,7 +232,25 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     map.on("movestart", () => {
       dismissLocationMessageRef.current();
     });
+    map.on("dragstart", () => {
+      draggedSinceLastClick = true;
+      if (dragResetTimeout !== undefined) window.clearTimeout(dragResetTimeout);
+    });
+    map.on("dragend", () => {
+      // MapLibre can emit a click after the touch that ended a drag. Keep the
+      // drag marker through that event, then clear it if no click follows.
+      dragResetTimeout = window.setTimeout(() => {
+        draggedSinceLastClick = false;
+        dragResetTimeout = undefined;
+      }, 500);
+    });
     map.on("click", (event) => {
+      if (draggedSinceLastClick) {
+        draggedSinceLastClick = false;
+        if (dragResetTimeout !== undefined) window.clearTimeout(dragResetTimeout);
+        dragResetTimeout = undefined;
+        return;
+      }
       dismissLocationMessageRef.current();
       if (reportSelectionRef.current) {
         showInspectionPoint(map, event.lngLat.lat, event.lngLat.lng);
@@ -262,6 +282,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     mapRef.current = map;
 
     return () => {
+      if (dragResetTimeout !== undefined) window.clearTimeout(dragResetTimeout);
       activeSnowRef.current = null;
       pendingSnowRef.current = null;
       preloadedSnowRef.current = null;
