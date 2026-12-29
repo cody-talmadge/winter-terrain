@@ -342,6 +342,36 @@ describe("App", () => {
     expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/Current estimate/));
   });
 
+  it("shows loading until the selected snow tiles load, and reports tile failures", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => ({
+      ok: true,
+      json: async () => String(input).endsWith("/api/forecast/latest")
+        ? { available: true, snapshots: [
+          { step: 0, validTime: "2026-12-07T06:00:00Z", tileUrl: "/current" },
+          { step: 1, validTime: "2026-12-07T18:00:00Z", tileUrl: "/forecast" }
+        ] }
+        : { region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T06:00:00Z", sources: [] }
+    })));
+    render(<App />);
+    expect(screen.getByText("Loading snow estimates…")).toBeInTheDocument();
+    await screen.findByRole("slider", { name: "Snow coverage time" });
+    expect(screen.getByText("Loading snow estimates…")).toBeInTheDocument();
+    const sourceId = addSource.mock.calls[0][0];
+    act(() => mapEvents.sourcedata({ sourceId: "unrelated-source", isSourceLoaded: true }));
+    expect(screen.getByText("Loading snow estimates…")).toBeInTheDocument();
+    act(() => mapEvents.sourcedata({ sourceId, isSourceLoaded: true }));
+    expect(screen.queryByText("Loading snow estimates…")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("slider", { name: "Snow coverage time" }), { target: { value: "1" } });
+    expect(screen.getByText("Loading snow estimates…")).toBeInTheDocument();
+    const nextSourceId = addSource.mock.calls[addSource.mock.calls.length - 1][0];
+    act(() => mapEvents.error({ sourceId: nextSourceId }));
+    expect(screen.queryByText("Loading snow estimates…")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Map layer unavailable");
+  });
+
   it("keeps a chosen future valid time when a new run arrives during playback", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
