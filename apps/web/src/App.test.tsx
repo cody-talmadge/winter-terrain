@@ -357,7 +357,9 @@ describe("App", () => {
     render(<App />);
     expect(screen.getByText("Loading snow estimates…")).toBeInTheDocument();
     await screen.findByRole("slider", { name: "Snow coverage time" });
-    expect(screen.getByText("Loading snow estimates…")).toBeInTheDocument();
+    const loadingMessage = screen.getByText("Loading snow estimates…");
+    expect(loadingMessage).toHaveClass("left-1/2", "top-1/2");
+    expect(screen.getByRole("region", { name: "Snow map controls" })).not.toContainElement(loadingMessage);
     const sourceId = addSource.mock.calls[0][0];
     act(() => mapEvents.sourcedata({ sourceId: "unrelated-source", isSourceLoaded: true }));
     expect(screen.getByText("Loading snow estimates…")).toBeInTheDocument();

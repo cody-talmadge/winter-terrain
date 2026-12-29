@@ -182,6 +182,7 @@ function MapApp() {
   const snowTileUrl = !initialDataLoading && !clockSelection.allFuture && selectedSnapshot
     ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp)
     : null;
+  const snowLoading = initialDataLoading || Boolean(snowTileUrl && tileStatus === "loading");
   const nextSnapshot = usableSnapshots[selectedIndex + 1];
   const nextSnowTileUrl = nextSnapshot
     ? withPublicationVersion(absoluteApiUrl(nextSnapshot.tileUrl), forecast?.currentRunTimestamp)
@@ -320,6 +321,7 @@ function MapApp() {
     <main className="relative h-full min-h-[34rem] w-full overflow-hidden bg-snow">
       <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} reportSelection={reportMode || Boolean(reportLocation)} reportLocation={reportLocation} onReportLocation={handleReportMapPoint} />
       <AdminConsole />
+      {snowLoading ? <p role="status" className="snow-loading pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2">Loading snow estimates…</p> : null}
 
       <header className="site-nav fixed inset-x-0 top-0 z-10">
         <a className="site-brand" href={`/${mapUrlSuffix}`} aria-label="Winter Terrain map">
@@ -373,12 +375,11 @@ function MapApp() {
               </div>
             </details>
           </div>
-        ) : (
+        ) : !snowLoading ? (
           <div role="status" className="text-xs text-white/80">
-            {initialDataLoading || (snowTileUrl && tileStatus === "loading") ? "Loading snow estimates…" : clockSelection.expired && !clockSelection.allFuture ? `Latest estimate from ${formatTime(clockSelection.expired.validTime)}; ${Math.max(0, Math.floor((now - Date.parse(clockSelection.expired.validTime!)) / 3_600_000))} hours old. Data may be out of date.` : clockSelection.allFuture ? "Snow data is unavailable until the first forecast frame." : metadataError ? "Snow data could not be loaded." : !metadata?.runTimestamp ? "No current snow run is available yet." : forecastError || stale || (forecast && !forecast.available) ? "Forecast unavailable. Snow data is unavailable." : "Snow data is unavailable."}
+            {clockSelection.expired && !clockSelection.allFuture ? `Latest estimate from ${formatTime(clockSelection.expired.validTime)}; ${Math.max(0, Math.floor((now - Date.parse(clockSelection.expired.validTime!)) / 3_600_000))} hours old. Data may be out of date.` : clockSelection.allFuture ? "Snow data is unavailable until the first forecast frame." : metadataError ? "Snow data could not be loaded." : !metadata?.runTimestamp ? "No current snow run is available yet." : forecastError || stale || (forecast && !forecast.available) ? "Forecast unavailable. Snow data is unavailable." : "Snow data is unavailable."}
           </div>
-        )}
-        {usableSnapshots.length > 1 && (initialDataLoading || (snowTileUrl && tileStatus === "loading")) ? <p role="status" className="mt-2 text-xs text-white/80">Loading snow estimates…</p> : null}
+        ) : null}
         {tileStatus === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">Map layer unavailable. The previous image may still be displayed.</p> : null}
         <div className="snow-legend" role="img" aria-label="Snow depth (inches) ranges: under 1, 1 to 2, 2 to 3, 3 to 6, 6 to 12, 12 to 24, 24 to 60, and 60 or more. Zero depth is transparent.">
           <div className="snow-legend-heading"><span>Snow depth (inches)</span></div>
