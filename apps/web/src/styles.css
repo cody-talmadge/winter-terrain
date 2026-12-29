@@ -25,15 +25,27 @@ body {
   font-size: 12px;
 }
 
-/* Keep full provider attribution above the bottom timeline controls. */
+/* Keep the provider attribution at the map edge and wrap its full credits. */
 .public-map .maplibregl-ctrl-bottom-right {
-  bottom: 10rem;
+  bottom: 0;
   max-width: calc(100% - 1rem);
 }
 
 .public-map .maplibregl-ctrl-attrib {
-  max-width: 100%;
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 1rem));
+  max-width: min(32rem, calc(100vw - 1rem));
   white-space: normal;
+}
+
+.public-map .maplibregl-ctrl-attrib-inner {
+  display: block;
+  white-space: normal;
+}
+
+.snow-bottom-stack { bottom: 5.5rem; }
+@media (max-width: 640px) {
+  .snow-bottom-stack { bottom: 7rem; }
 }
 
 .basemap-unavailable {
