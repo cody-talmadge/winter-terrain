@@ -22,6 +22,7 @@ vi.mock("maplibre-gl", () => ({
   default: {
     Map: vi.fn(() => ({
       addControl: vi.fn(),
+      getCanvasContainer: () => document.createElement("div"),
       addSource: (sourceId: string, source: Record<string, unknown>) => {
         mapState.sources.push({ sourceId, spec: source });
         mapState.addSource(sourceId, source);

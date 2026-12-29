@@ -35,6 +35,7 @@ vi.mock("maplibre-gl", () => ({
       addSource,
       getLayer,
       getSource,
+      getCanvasContainer: () => document.createElement("div"),
       isStyleLoaded,
       isSourceLoaded: vi.fn(() => true),
       getZoom: vi.fn(() => 10),
