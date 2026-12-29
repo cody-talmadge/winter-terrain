@@ -2,7 +2,7 @@
 
 Each refresh starts from the latest daily SNODAS snow estimate. The worker adjusts it for terrain, uses hourly weather to bring it forward to the time of the run, then forecasts snow depth for up to seven days. The map reads the resulting [GeoTIFFs and manifests](#6-validate-and-publish).
 
-The [PNW region](../apps/pipeline/regions/pnw.json) and the separate [Mt. Hood pilot](../apps/pipeline/regions/mt_hood.json) use 30 m model grids. The deployed PNW current raster manifest records a 30.000197 m pixel width and 30.00024785 m pixel height in EPSG:5070 (run timestamp 2026-12-29 03:00:32 UTC). Output filenames ending in `_30m.tif` identify these model rasters; map display rasters are resampled to about 200 m. Grid spacing describes cell size, not snow-estimate accuracy or local detail. SNODAS inputs are roughly 1 km, and the terrain-adjusted estimates have not been validated as an operational local forecast.
+The [PNW region](../apps/pipeline/regions/pnw.json) and the separate [Mt. Hood pilot](../apps/pipeline/regions/mt_hood.json) use 30 m model grids. The deployed PNW current raster manifest records a 30.000197 m pixel width and 30.00024785 m pixel height in EPSG:5070 (run timestamp 2026-12-29 03:00:32 UTC). Output filenames ending in `_30m.tif` identify these model rasters. For snow map tiles at zoom levels 0–8, the API uses display rasters resampled to about 200 m; above zoom 8, it uses the full model raster. Grid spacing describes cell size, not snow-estimate accuracy or local detail. SNODAS inputs are roughly 1 km, and the terrain-adjusted estimates have not been validated as an operational local forecast.
 
 ## 1. Prepare the terrain
 
@@ -114,7 +114,7 @@ The [API](../apps/api/src/snow_melt_api/snow_layers.py) reads the pointer and us
 
 ## Published grid and historical performance
 
-The deployed PNW current run from 2026-12-29 03:00:32 UTC records a 41,051 × 34,083 model grid (1,399,141,233 cells) in its manifest. Its transform has pixel sizes of 30.000197 m by 30.00024785 m. The corresponding display grid is approximately 200 m per pixel. These measurements verify the published raster layout; they do not establish the accuracy of the modeled snow values.
+The deployed PNW current run from 2026-12-29 03:00:32 UTC records a 41,051 × 34,083 model grid (1,399,141,233 cells) in its manifest. Its transform has pixel sizes of 30.000197 m by 30.00024785 m. The display grid used at zoom levels 0–8 is approximately 200 m per pixel; higher zoom levels use the full model raster. These measurements verify the published raster layout; they do not establish the accuracy of the modeled snow values.
 
 The December 25, 2026 PNW job took 15 minutes 26 seconds. About 13 minutes 44 seconds elapsed between saving the weather archive and uploading the first output. This includes observation retrieval, modeling, raster writes, and validation. The worker logs total job duration, so these timestamps cannot isolate the cost of each stage.
 
