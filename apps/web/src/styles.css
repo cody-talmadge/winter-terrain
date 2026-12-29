@@ -57,7 +57,7 @@ main:has(.maplibregl-compact-show) .snow-bottom-stack {
   .snow-bottom-stack { bottom: calc(3.5rem - 10px); }
 
   main:has(.maplibregl-compact-show) .snow-bottom-stack {
-    bottom: calc(7rem - 10px);
+    bottom: calc(7rem - 15px);
   }
 }
 
