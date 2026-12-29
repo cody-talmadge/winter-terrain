@@ -54,10 +54,10 @@ main:has(.maplibregl-compact-show) .snow-bottom-stack {
 }
 
 @media (max-width: 640px) {
-  .snow-bottom-stack { bottom: calc(3.5rem - 20px); }
+  .snow-bottom-stack { bottom: calc(3.5rem - 10px); }
 
   main:has(.maplibregl-compact-show) .snow-bottom-stack {
-    bottom: 7rem;
+    bottom: calc(7rem - 10px);
   }
 }
 
