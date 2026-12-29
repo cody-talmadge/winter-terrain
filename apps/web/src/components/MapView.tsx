@@ -109,6 +109,13 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     const failedSources = failedSourcesRef.current;
     let styleLoaded = false;
     let fallbackApplied = false;
+    let draggedSinceLastClick = false;
+    let dragResetTimeout: number | undefined;
+    let pendingTouchClickTimeout: number | undefined;
+    let lastTouchStart = 0;
+    const canvasContainer = map.getCanvasContainer();
+    const rememberTouchStart = () => { lastTouchStart = Date.now(); };
+    canvasContainer.addEventListener("touchstart", rememberTouchStart, { passive: true });
 
     const activatePendingSnow = () => {
       const pending = pendingSnowRef.current;
@@ -230,15 +237,56 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     map.on("movestart", () => {
       dismissLocationMessageRef.current();
     });
+    map.on("dragstart", () => {
+      draggedSinceLastClick = true;
+      if (dragResetTimeout !== undefined) window.clearTimeout(dragResetTimeout);
+      if (pendingTouchClickTimeout !== undefined) {
+        window.clearTimeout(pendingTouchClickTimeout);
+        pendingTouchClickTimeout = undefined;
+      }
+    });
+    map.on("dragend", () => {
+      // MapLibre can emit a click after the touch that ended a drag. Keep the
+      // drag marker through that event, then clear it if no click follows.
+      dragResetTimeout = window.setTimeout(() => {
+        draggedSinceLastClick = false;
+        dragResetTimeout = undefined;
+      }, 500);
+    });
     map.on("click", (event) => {
-      dismissLocationMessageRef.current();
-      if (reportSelectionRef.current) {
-        showInspectionPoint(map, event.lngLat.lat, event.lngLat.lng);
-        onReportLocationRef.current?.(event.lngLat.lat, event.lngLat.lng);
+      if (draggedSinceLastClick) {
+        draggedSinceLastClick = false;
+        if (dragResetTimeout !== undefined) window.clearTimeout(dragResetTimeout);
+        dragResetTimeout = undefined;
         return;
       }
-      showInspectionPoint(map, event.lngLat.lat, event.lngLat.lng);
-      onInspect(event.lngLat.lat, event.lngLat.lng);
+      const inspect = () => {
+        pendingTouchClickTimeout = undefined;
+        dismissLocationMessageRef.current();
+        if (reportSelectionRef.current) {
+          showInspectionPoint(map, event.lngLat.lat, event.lngLat.lng);
+          onReportLocationRef.current?.(event.lngLat.lat, event.lngLat.lng);
+          return;
+        }
+        showInspectionPoint(map, event.lngLat.lat, event.lngLat.lng);
+        onInspect(event.lngLat.lat, event.lngLat.lng);
+      };
+      if (Date.now() - lastTouchStart < 1000) {
+        if (pendingTouchClickTimeout !== undefined) {
+          window.clearTimeout(pendingTouchClickTimeout);
+          pendingTouchClickTimeout = undefined;
+          return;
+        }
+        pendingTouchClickTimeout = window.setTimeout(inspect, 350);
+        return;
+      }
+      inspect();
+    });
+    map.on("dblclick", () => {
+      if (pendingTouchClickTimeout !== undefined) {
+        window.clearTimeout(pendingTouchClickTimeout);
+        pendingTouchClickTimeout = undefined;
+      }
     });
     map.on("mousemove", (event) => {
       onHover({ lat: event.lngLat.lat, lon: event.lngLat.lng, zoom: map.getZoom() });
@@ -262,6 +310,9 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     mapRef.current = map;
 
     return () => {
+      if (dragResetTimeout !== undefined) window.clearTimeout(dragResetTimeout);
+      if (pendingTouchClickTimeout !== undefined) window.clearTimeout(pendingTouchClickTimeout);
+      canvasContainer.removeEventListener("touchstart", rememberTouchStart);
       activeSnowRef.current = null;
       pendingSnowRef.current = null;
       preloadedSnowRef.current = null;
