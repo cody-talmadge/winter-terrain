@@ -2,7 +2,7 @@
 
 Each refresh starts from the latest daily SNODAS snow estimate. The worker adjusts it for terrain, uses hourly weather to bring it forward to the time of the run, then forecasts snow depth for up to seven days. The map reads the resulting [GeoTIFFs and manifests](#6-validate-and-publish).
 
-The [PNW region](../apps/pipeline/regions/pnw.json) uses a 300 m grid across Oregon, Washington, and Idaho, including Mt. Hood. The separate [Mt. Hood pilot](../apps/pipeline/regions/mt_hood.json) uses 30 m. Both use filenames ending in `_30m.tif`. To determine actual spacing, read the raster transform in the run manifest.
+The [PNW region](../apps/pipeline/regions/pnw.json) and the separate [Mt. Hood pilot](../apps/pipeline/regions/mt_hood.json) use 30 m model grids. The deployed PNW current raster manifest records a 30.000197 m pixel width and 30.00024785 m pixel height in EPSG:5070 (run timestamp 2026-12-29 03:00:32 UTC). Output filenames ending in `_30m.tif` identify these model rasters. For snow map tiles at zoom levels 0–8, the API uses display rasters resampled to about 200 m; above zoom 8, it uses the full model raster. Grid spacing describes cell size, not snow-estimate accuracy or local detail. SNODAS inputs are roughly 1 km, and the terrain-adjusted estimates have not been validated as an operational local forecast.
 
 ## 1. Prepare the terrain
 
@@ -112,12 +112,10 @@ The worker checks configuration snapshots, raster grids, missing-data markers, a
 
 The [API](../apps/api/src/snow_melt_api/snow_layers.py) reads the pointer and uses frame metadata to serve map tiles and point estimates. For deployment and job history, see the [deployment guide](public-beta-deployment.md).
 
-## Example refresh and performance
+## Published grid and historical performance
 
-The December 25, 2026 09:00 UTC PNW release used SNODAS from December 24 at 06:00 UTC. The handoff occurred at 09:00:37 UTC on December 25. The 4,105 × 3,408 grid contained 13,989,840 cells.
+The deployed PNW current run from 2026-12-29 03:00:32 UTC records a 41,051 × 34,083 model grid (1,399,141,233 cells) in its manifest. Its transform has pixel sizes of 30.000197 m by 30.00024785 m. The display grid used at zoom levels 0–8 is approximately 200 m per pixel; higher zoom levels use the full model raster. These measurements verify the published raster layout; they do not establish the accuracy of the modeled snow values.
 
-The manifest recorded 222 weather intervals. Thirteen frame boundaries fell inside hourly intervals, giving 235 full-grid updates for 16 output frames. That amounts to about 3.29 billion cell updates across the rectangular grid, including masked cells.
+The December 25, 2026 PNW job took 15 minutes 26 seconds. About 13 minutes 44 seconds elapsed between saving the weather archive and uploading the first output. This includes observation retrieval, modeling, raster writes, and validation. The worker logs total job duration, so these timestamps cannot isolate the cost of each stage.
 
-The job took 15 minutes 26 seconds. About 13 minutes 44 seconds elapsed between saving the weather archive and uploading the first output. This includes observation retrieval, modeling, raster writes, and validation. The worker logs total job duration, so these timestamps cannot isolate the cost of each stage.
-
-That run predates tiling and caching. It read 20 saved forecast archives totaling about 1.78 GB, while only two selected intervals used saved forecasts. Use it as a historical comparison when evaluating changes. For newer runs, query `snow_pipeline_stage_finished` for baseline, weather, tile, and validation timings. The `snow_analysis_cache` event reports completed and reused observation hours. Compare those with `snow_pipeline_job_finished` for the total duration including publication.
+That December 25 run predates tiling and caching. It read 20 saved forecast archives totaling about 1.78 GB, while only two selected intervals used saved forecasts. Use it as a historical comparison when evaluating changes. For newer runs, query `snow_pipeline_stage_finished` for baseline, weather, tile, and validation timings. The `snow_analysis_cache` event reports completed and reused observation hours. Compare those with `snow_pipeline_job_finished` for the total duration including publication.
