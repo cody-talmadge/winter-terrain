@@ -44,9 +44,21 @@ body {
   white-space: normal;
 }
 
-.snow-bottom-stack { bottom: 5.5rem; }
+.snow-bottom-stack {
+  bottom: 1rem;
+  transition: bottom 180ms ease;
+}
+
+main:has(.maplibregl-compact-show) .snow-bottom-stack {
+  bottom: 5.5rem;
+}
+
 @media (max-width: 640px) {
-  .snow-bottom-stack { bottom: 7rem; }
+  .snow-bottom-stack { bottom: 3.5rem; }
+
+  main:has(.maplibregl-compact-show) .snow-bottom-stack {
+    bottom: 7rem;
+  }
 }
 
 .basemap-unavailable {
