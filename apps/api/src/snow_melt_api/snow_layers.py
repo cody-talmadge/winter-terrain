@@ -156,8 +156,6 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
             "sources": [],
         }
     manifest, _run_dir = run
-    run_id = manifest.get("run_id")
-    tile_root = f"/api/tiles/v8/snow/{run_id}" if _safe_run_id(run_id) else "/api/tiles/snow"
     sources = [
         {
             "name": source.get("name"),
@@ -178,20 +176,6 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
         "runTimestamp": manifest.get("run_timestamp"),
         "dataFreshness": freshness,
         "binaryThreshold": manifest.get("binary_threshold", 0.5),
-        "tileUrl": f"{tile_root}/modeled_depth/{{z}}/{{x}}/{{y}}.png"
-        if _safe_run_id(run_id)
-        else "/api/tiles/snow/{z}/{x}/{y}.png",
-        "snowLayers": [
-            {
-                "id": layer_id,
-                "displayName": spec.display_name,
-                "units": spec.units,
-                "valueRange": list(spec.value_range),
-                "colorRamp": spec.color_ramp,
-                "tileUrl": f"{tile_root}/{layer_id}/{{z}}/{{x}}/{{y}}.png",
-            }
-            for layer_id, spec in SNOW_SPECS.items()
-        ],
         "primaryLayer": "snowDepth",
         "primaryUnits": "cm",
         "sources": sources,
