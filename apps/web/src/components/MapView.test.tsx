@@ -127,10 +127,10 @@ describe("MapView frame switching", () => {
     expect(mapState.sources.some((source) => (source.spec.tiles as string[])?.includes("frame-1"))).toBe(true);
   });
 
-  it("shows a plain fallback when the configured basemap fails and keeps full attribution", () => {
+  it("shows a plain fallback when the configured basemap fails and keeps compact attribution", () => {
     render(<MapView snowTileUrl={null} onInspect={vi.fn()} onHover={vi.fn()} />);
 
-    expect(mapState.attributionControl).toHaveBeenCalledWith({ compact: false });
+    expect(mapState.attributionControl).toHaveBeenCalledWith({ compact: true });
     expect(screen.getByTestId("map-container")).toHaveClass("public-map");
 
     act(() => mapState.events.error?.({ error: new Error("style request failed") }));

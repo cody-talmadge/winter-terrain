@@ -31,7 +31,8 @@ body {
   max-width: calc(100% - 1rem);
 }
 
-.public-map .maplibregl-ctrl-attrib {
+.public-map .maplibregl-ctrl-attrib:not(.maplibregl-compact),
+.public-map .maplibregl-ctrl-attrib.maplibregl-compact-show {
   box-sizing: border-box;
   width: min(32rem, calc(100vw - 1rem));
   max-width: min(32rem, calc(100vw - 1rem));

@@ -177,7 +177,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       onRemove() {}
     };
     map.addControl(shareControl, "top-right");
-    map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     map.on("style.load", () => {
       styleLoaded = true;
       addStadiaTerrainHillshade(map);
