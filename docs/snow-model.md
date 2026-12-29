@@ -17,7 +17,7 @@ These settings are configurable heuristics. The project has yet to validate its 
 
 ## Regions and processing resolution
 
-The Mt. Hood region uses its 30 m grid. The PNW region covers Oregon, Washington, and Idaho using a 300 m grid in EPSG:5070. The coarser PNW grid keeps the first three-state processing run within practical memory and storage limits; its terrain adjustments should be read as regional estimates, not 30 m local detail. Both regions use the same model coefficients and source products, so PNW output needs its own validation before those settings are treated as equally representative.
+The Mt. Hood and PNW regions use 30 m model grids; PNW covers Oregon, Washington, and Idaho in EPSG:5070. The deployed PNW current raster manifest records pixel sizes of 30.000197 m by 30.00024785 m (run timestamp 2026-12-29 03:00:32 UTC). Map display rasters are resampled to about 200 m. Grid spacing describes the raster layout, not the accuracy or detail of the snow estimate: the model starts from roughly 1 km SNODAS inputs and uses unvalidated terrain adjustments. Both regions use the same model coefficients and source products, so PNW output needs its own validation before those settings are treated as equally representative.
 
 The PNW static ingest selects intersecting USGS 3DEP 1-arc-second tiles, the CONUS tree-canopy archive, state extracts for Oregon, Washington, and Idaho from Geofabrik, and the Census Bureau's 2023 1:500,000 state boundaries to mask output to those states. Run `python -m snow_melt_static.cli ingest --region pnw`, then `derive-terrain`, `validate`, and `publish-sequence` with the same region argument. Set `SNOW_MELT_REGION=pnw` for the API and scheduled worker; set `VITE_REGION=pnw` when building the frontend.
 
