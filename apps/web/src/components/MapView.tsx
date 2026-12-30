@@ -109,6 +109,24 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       zoom: initialLocation.zoom,
       attributionControl: false
     });
+    // Mobile Safari can change the visible viewport while its browser chrome
+    // expands or collapses without dispatching a useful window resize. Keep
+    // MapLibre's canvas in sync with the element that actually contains it.
+    let resizeFrame: number | undefined;
+    const resizeMap = () => {
+      if (resizeFrame !== undefined) window.cancelAnimationFrame(resizeFrame);
+      resizeFrame = window.requestAnimationFrame(() => {
+        resizeFrame = undefined;
+        map.resize();
+      });
+    };
+    const mapContainer = containerRef.current;
+    const containerObserver = typeof ResizeObserver !== "undefined" && mapContainer
+      ? new ResizeObserver(resizeMap)
+      : null;
+    containerObserver?.observe(mapContainer!);
+    window.addEventListener("resize", resizeMap);
+    window.visualViewport?.addEventListener("resize", resizeMap);
     const failedSources = failedSourcesRef.current;
     let styleLoaded = false;
     let fallbackApplied = false;
@@ -317,6 +335,10 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     };
 
     return () => {
+      if (resizeFrame !== undefined) window.cancelAnimationFrame(resizeFrame);
+      containerObserver?.disconnect();
+      window.removeEventListener("resize", resizeMap);
+      window.visualViewport?.removeEventListener("resize", resizeMap);
       if (dragResetTimeout !== undefined) window.clearTimeout(dragResetTimeout);
       if (pendingTouchClickTimeout !== undefined) window.clearTimeout(pendingTouchClickTimeout);
       canvasContainer.removeEventListener("touchstart", rememberTouchStart);
