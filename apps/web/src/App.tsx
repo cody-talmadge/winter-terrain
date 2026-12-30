@@ -336,7 +336,7 @@ function MapApp() {
       {reportMode ? <div className="report-instruction" role="status"><span>Select the location where you observed conditions.</span><button type="button" onClick={() => setReportMode(false)}>Cancel</button></div> : null}
       {reportLocation && !reportMode ? <div className="condition-overlay"><ConditionReportForm location={reportLocation} onLocationChange={(point) => handleReportMapPoint(point.lat, point.lon)} onClose={() => { setReportLocation(null); }} /></div> : null}
 
-      <div className="snow-bottom-stack absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2">
+      <div className="snow-bottom-stack absolute left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2">
         {(!selectedMapPoint || !inspectLocation) && !reportMode && !reportLocation ? <button className="report-start" type="button" onClick={() => beginReport()}>Report conditions</button> : null}
         <section aria-label="Snow map controls" className="snow-timeline">
         {inspectLocation && !reportLocation ? <SnowInspectPopup

@@ -25,27 +25,46 @@ body {
   font-size: 12px;
 }
 
-/* Keep full provider attribution above the timeline on phone sized screens. */
+/* Keep the provider attribution at the map edge and wrap its full credits. */
 .public-map .maplibregl-ctrl-bottom-right {
-  bottom: 9rem;
+  bottom: 0;
   max-width: calc(100% - 1rem);
 }
 
-.public-map .maplibregl-ctrl-attrib {
-  max-width: 100%;
+.public-map .maplibregl-ctrl-attrib:not(.maplibregl-compact),
+.public-map .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 1rem));
+  max-width: min(32rem, calc(100vw - 1rem));
   white-space: normal;
+}
+
+.public-map .maplibregl-ctrl-attrib-inner {
+  display: block;
+  white-space: normal;
+}
+
+.snow-bottom-stack {
+  bottom: 1rem;
+  transition: bottom 180ms ease;
+}
+
+main:has(.maplibregl-compact-show) .snow-bottom-stack {
+  bottom: 5.5rem;
+}
+
+@media (max-width: 640px) {
+  .snow-bottom-stack { bottom: calc(3.5rem - 10px); }
+
+  main:has(.maplibregl-compact-show) .snow-bottom-stack {
+    bottom: calc(7rem - 12px);
+  }
 }
 
 .basemap-unavailable {
   border: 1px solid rgb(255 255 255 / 22%);
   background: rgb(20 29 30 / 96%);
   color: white;
-}
-
-@media (min-width: 640px) {
-  .public-map .maplibregl-ctrl-bottom-right {
-    bottom: 0;
-  }
 }
 
 /* Keep MapLibre's navigation buttons legible over the dark map UI. */
