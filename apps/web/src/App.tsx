@@ -329,15 +329,15 @@ function MapApp() {
           <span>Winter Terrain</span>
         </a>
         <nav className="site-nav-links" aria-label="Main navigation">
-          <a className="site-nav-link is-current" href={`/${mapUrlSuffix}`} aria-current="page">Map</a>
+          <a className={`site-nav-link${reportMode || reportLocation ? "" : " is-current"}`} href={`/${mapUrlSuffix}`} aria-current={reportMode || reportLocation ? undefined : "page"}>Map</a>
           <a className="site-nav-link" href={`/about${mapUrlSuffix}`}>About</a>
+          <button className={`site-nav-link report-nav-link${reportMode || reportLocation ? " is-current" : ""}`} type="button" aria-current={reportMode || reportLocation ? "page" : undefined} onClick={() => { if (!reportMode && !reportLocation) beginReport(); }}>Report Conditions</button>
         </nav>
       </header>
       {reportMode ? <div className="report-instruction" role="status"><span>Select the location where you observed conditions.</span><button type="button" onClick={() => setReportMode(false)}>Cancel</button></div> : null}
       {reportLocation && !reportMode ? <div className="condition-overlay"><ConditionReportForm location={reportLocation} onLocationChange={(point) => handleReportMapPoint(point.lat, point.lon)} onClose={() => { setReportLocation(null); }} /></div> : null}
 
       <div className="snow-bottom-stack absolute left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2">
-        {(!selectedMapPoint || !inspectLocation) && !reportMode && !reportLocation ? <button className="report-start" type="button" onClick={() => beginReport()}>Report conditions</button> : null}
         <section aria-label="Snow map controls" className="snow-timeline">
         {inspectLocation && !reportLocation ? <SnowInspectPopup
           state={inspectState}

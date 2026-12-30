@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { sampleSnowTile } from "./lib/snowTileColor";
@@ -197,10 +197,13 @@ describe("App", () => {
       return { ok: true, json: async () => url.endsWith("/api/forecast/latest") ? { available: false, snapshots: [] } : { region: "Mt. Hood", modelVersion: "test", runTimestamp: null, sources: [] } };
     }));
     render(<App />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Report conditions" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Report Conditions" })).toBeInTheDocument());
     act(() => mapEvents.click({ lngLat: { lat: 45.31, lng: -121.72 } }));
-    fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
-    expect(await screen.findByRole("dialog", { name: "Report conditions" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Main navigation" }).querySelector("button")).toBeInTheDocument();
+    const pointInspection = await screen.findByRole("region", { name: "Point inspection" });
+    fireEvent.click(within(pointInspection).getByRole("button", { name: "Report Conditions" }));
+    expect(await screen.findByRole("dialog", { name: "Report Conditions" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Report Conditions" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("Selected location 45.31000, -121.72000")).toBeInTheDocument();
   });
 
@@ -213,27 +216,27 @@ describe("App", () => {
     render(<App />);
     act(() => mapEvents.click({ lngLat: { lat: 45.35, lng: -121.75 } }));
     fireEvent.click(await screen.findByRole("button", { name: "Close point inspection" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
-    expect(await screen.findByRole("dialog", { name: "Report conditions" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Report Conditions" }));
+    expect(await screen.findByRole("dialog", { name: "Report Conditions" })).toBeInTheDocument();
     expect(screen.getByText("Selected location 45.35000, -121.75000")).toBeInTheDocument();
   });
 
   it("starts and cancels map selection, and opens a report at the next map click", async () => {
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Report Conditions" }));
     expect(screen.getByText("Select the location where you observed conditions.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Select the location where you observed conditions.")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Report conditions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report Conditions" }));
     act(() => mapEvents.click({ lngLat: { lat: 45.4, lng: -121.81 } }));
-    expect(await screen.findByRole("dialog", { name: "Report conditions" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Report Conditions" })).toBeInTheDocument();
     expect(screen.getByText("Selected location 45.40000, -121.81000")).toBeInTheDocument();
   });
 
   it("updates the report location when the reporter clicks another map point", async () => {
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Report Conditions" }));
     act(() => mapEvents.click({ lngLat: { lat: 45.4, lng: -121.81 } }));
     act(() => mapEvents.click({ lngLat: { lat: 45.47, lng: -121.89 } }));
     expect(screen.getByText("Selected location 45.47000, -121.89000")).toBeInTheDocument();

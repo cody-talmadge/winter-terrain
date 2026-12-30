@@ -74,7 +74,7 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
   if (done) return <section className="condition-card" role="dialog" aria-modal="true" aria-labelledby="condition-title"><h2 id="condition-title">Thanks for reporting conditions</h2><p>Your private observation was saved for review.</p><button className="condition-primary" onClick={onClose}>Done</button></section>;
 
   return <section className="condition-card condition-card-form" role="dialog" aria-modal="true" aria-labelledby="condition-title" onKeyDown={handleKeyDown}>
-    <div className="condition-heading"><h2 ref={headingRef} id="condition-title" tabIndex={-1}>Report conditions</h2><button type="button" className="condition-close" onClick={onClose} aria-label="Close report form">×</button></div>
+    <div className="condition-heading"><h2 ref={headingRef} id="condition-title" tabIndex={-1}>Report Conditions</h2><button type="button" className="condition-close" onClick={onClose} aria-label="Close report form">×</button></div>
     <div className="condition-scroll">
     <form onSubmit={submit}>
       <div className="condition-location"><p aria-live="polite">{readyLocation}</p><p>Select or change the report location by clicking the map.</p>{!locationSupported ? <p className="condition-error" role="alert">This location is outside the {DEFAULT_REGION === "pnw" ? "Pacific Northwest" : "Mt. Hood"} reporting area. Select a point inside the reporting area to continue.</p> : null}<div className="condition-actions"><button type="button" onClick={() => void handleUseMyLocation()}>Use my location</button></div>{geoMessage ? <p role="status">{geoMessage}</p> : null}</div>
