@@ -216,6 +216,7 @@ main:has(.maplibregl-compact-show) .snow-bottom-stack {
 .site-brand img { display: block; width: 2.15rem; height: 2.15rem; border-radius: 0.55rem; }
 .site-nav-links { display: flex; flex: none; align-self: stretch; align-items: stretch; gap: 0.15rem; }
 .site-nav-link { display: inline-flex; min-width: 4rem; align-self: stretch; align-items: center; justify-content: center; padding: 0 0.75rem; border-bottom: 2px solid transparent; color: #b9c6c4; font-size: 0.86rem; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.report-nav-link { display: none; border-top: 0; border-right: 0; border-left: 0; background: transparent; font-family: inherit; cursor: pointer; }
 .site-nav-link:hover { color: white; background: rgb(255 255 255 / 6%); }
 .site-nav-link.is-current { border-bottom-color: #93d8e9; color: white; }
 .site-nav :focus-visible { outline: 2px solid #9bd8ea; outline-offset: 3px; }
@@ -224,7 +225,7 @@ main:has(.maplibregl-compact-show) .snow-bottom-stack {
   .site-nav { min-height: 3.25rem; padding-inline: 0.65rem; }
   .site-brand { gap: 0.4rem; font-size: 0.9rem; }
   .site-brand img { width: 1.9rem; height: 1.9rem; }
-  .site-nav-link { min-width: 2.8rem; padding-inline: 0.5rem; font-size: 0.8rem; }
+  .site-nav-link { min-width: auto; padding-inline: 0.4rem; font-size: 0.76rem; }
 }
 @media (max-width: 360px) {
   .site-brand span { display: none; }
@@ -335,7 +336,7 @@ main:has(.maplibregl-compact-show) .snow-bottom-stack {
 .condition-primary { width: 100%; border: 0; }
 .condition-primary:disabled { opacity: 0.55; }
 @media (max-width: 640px) {
-  .report-start-mobile { display: inline-flex; align-self: center; min-height: 2rem; padding: 0.35rem 0.55rem; font-size: 0.72rem; }
+  .report-nav-link { display: inline-flex; }
   .report-start-desktop { display: none; }
   .condition-overlay { top: auto; right: max(0.5rem, env(safe-area-inset-right)); bottom: max(0.5rem, env(safe-area-inset-bottom)); left: max(0.5rem, env(safe-area-inset-left)); width: auto; max-width: 100%; height: min(78dvh, 43rem); max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem); }
   .condition-card { padding: 0.85rem; }

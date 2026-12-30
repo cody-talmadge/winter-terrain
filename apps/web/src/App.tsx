@@ -331,8 +331,8 @@ function MapApp() {
         <nav className="site-nav-links" aria-label="Main navigation">
           <a className="site-nav-link is-current" href={`/${mapUrlSuffix}`} aria-current="page">Map</a>
           <a className="site-nav-link" href={`/about${mapUrlSuffix}`}>About</a>
+          {(!selectedMapPoint || !inspectLocation) && !reportMode && !reportLocation ? <button className="site-nav-link report-nav-link" type="button" onClick={() => beginReport()}>Report conditions</button> : null}
         </nav>
-        {(!selectedMapPoint || !inspectLocation) && !reportMode && !reportLocation ? <button className="report-start report-start-mobile" type="button" onClick={() => beginReport()}>Report conditions</button> : null}
       </header>
       {reportMode ? <div className="report-instruction" role="status"><span>Select the location where you observed conditions.</span><button type="button" onClick={() => setReportMode(false)}>Cancel</button></div> : null}
       {reportLocation && !reportMode ? <div className="condition-overlay"><ConditionReportForm location={reportLocation} onLocationChange={(point) => handleReportMapPoint(point.lat, point.lon)} onClose={() => { setReportLocation(null); }} /></div> : null}
