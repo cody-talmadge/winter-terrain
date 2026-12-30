@@ -11,13 +11,20 @@ export function PlaceSearch({ focus, onSelect }: Props) {
   const [message, setMessage] = useState("");
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const sequence = useRef(0);
   const selectedController = useRef<AbortController | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const skipNextQueryRef = useRef<string | null>(null);
   const focusRef = useRef(focus);
   focusRef.current = focus;
   const listId = `${inputId}-results`;
 
   useEffect(() => {
+    if (skipNextQueryRef.current === query) {
+      skipNextQueryRef.current = null;
+      return;
+    }
     const term = query.trim();
     const requestId = ++sequence.current;
     if (term.length < 3) {
@@ -46,7 +53,10 @@ export function PlaceSearch({ focus, onSelect }: Props) {
     setLoading(true); setMessage(""); setActive(-1);
     void getPlaceLocation(place.gid, controller.signal).then((center) => {
       if (controller.signal.aborted) return;
-      onSelect({ ...place, center }); setQuery(place.name); setResults([]); setOpen(false); setMessage("");
+      onSelect({ ...place, center });
+      skipNextQueryRef.current = place.name;
+      setQuery(place.name); setResults([]); setOpen(false); setMessage(""); setMobileExpanded(false);
+      inputRef.current?.blur();
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       setMessage(isPlaceSearchLimit(error) ? "Place lookup is temporarily limited. Try again later." : isPlaceSearchConfigurationError(error) ? "Place search is not enabled for this provider account or domain." : "Could not locate this place. Try another result.");
@@ -54,9 +64,13 @@ export function PlaceSearch({ focus, onSelect }: Props) {
     }).finally(() => { if (selectedController.current === controller) setLoading(false); });
   };
 
-  return <div className="place-search" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+  return <div className={mobileExpanded ? "place-search is-mobile-expanded" : "place-search"} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <button type="button" className="place-search-toggle" aria-label="Open place search" aria-expanded={mobileExpanded}
+      onClick={() => { setMobileExpanded(true); window.requestAnimationFrame(() => inputRef.current?.focus()); }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.7" fill="none" stroke="currentColor" strokeWidth="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+    </button>
     <label className="sr-only" htmlFor={inputId}>Search places in this region</label>
-    <input id={inputId} type="search" role="combobox" aria-autocomplete="list" aria-expanded={open && results.length > 0} aria-controls={listId}
+    <input ref={inputRef} id={inputId} type="search" role="combobox" aria-autocomplete="list" aria-expanded={open && results.length > 0} aria-controls={listId}
       aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined} placeholder="Search places…" value={query}
       onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
       onKeyDown={(event) => {

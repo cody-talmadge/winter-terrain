@@ -19,6 +19,10 @@ describe("PlaceSearch", () => {
     const onSelect = vi.fn();
     render(<PlaceSearch focus={() => [-121.7, 45.3]} onSelect={onSelect} />);
     const input = screen.getByRole("combobox");
+    const wrapper = input.parentElement!;
+    const toggle = screen.getByRole("button", { name: "Open place search" });
+    fireEvent.click(toggle);
+    expect(wrapper).toHaveClass("is-mobile-expanded");
     fireEvent.change(input, { target: { value: "Tim" } });
     await act(async () => { vi.advanceTimersByTime(200); });
     fireEvent.change(input, { target: { value: "Timberline" } });
@@ -32,6 +36,8 @@ describe("PlaceSearch", () => {
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(getPlaceLocation).toHaveBeenCalledWith("timberline", expect.any(AbortSignal));
     expect(onSelect).toHaveBeenCalledWith({ ...places[0], center: [-121.71, 45.33] });
+    expect(wrapper).not.toHaveClass("is-mobile-expanded");
+    expect(document.activeElement).not.toBe(input);
   });
   it("aborts an in-flight request when the query changes", async () => {
     vi.useFakeTimers();
