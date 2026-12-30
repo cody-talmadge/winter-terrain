@@ -62,6 +62,14 @@ These static inputs are intentionally not in the twice-daily pipeline. Canopy, e
 
 Copy `infra/terraform/terraform.tfvars.example` to `infra/terraform/terraform.tfvars`, fill the project ID, deployment service account email, NWS contact, Cloudflare Access values, exact frontend origin, and image tags. Do not commit the filled tfvars file. Configure the state backend with the bucket created above by adding a `backend "gcs"` block to a local-only backend file or by running `terraform init -backend-config="bucket=..."`; keep the bucket name out of shared state configuration if it is private infrastructure metadata.
 
+The default Firestore Native database is already provisioned. Before applying the full Terraform configuration, verify that existing database and its region in the selected project:
+
+```sh
+gcloud firestore databases describe '(default)' --format='yaml(name,locationId,type)'
+```
+
+Compare the reported `locationId` with `firestore_location` in the local Terraform configuration. The repository variable currently defaults to `us-west1`; that default describes configuration and is not evidence of the live database region. Firestore's location cannot be changed after creation. From `infra/terraform`, check the active backend with `terraform state show google_firestore_database.condition_reports` and review a plan. If the database is not already tracked in the correct Terraform state, reconcile/import the existing database at that resource address before applying; do not create a second database or accept a plan that tries to create or replace the existing default database. Confirm the plan also reflects the intended API service account IAM grant. Provisioning the database does not establish Terraform state membership, deployed IAM access, or working production report writes.
+
 Initialize and apply the resource foundation first (repository, buckets, service accounts, IAM, and Secret Manager secret containers). The deployment service account needs permission to update Cloud Scheduler jobs and to attach the scheduler service account when Terraform updates the job. Cloud Scheduler IAM is project-scoped, so Terraform creates a custom role containing only `cloudscheduler.jobs.update` and binds it to the deployment service account. It also grants `roles/iam.serviceAccountUser` on only the scheduler service account. A project IAM administrator must bootstrap these grants once; the GitHub deployer intentionally cannot create project roles or IAM bindings. Since the Cloud Run resources need pushed image tags and secret versions, first apply only the foundations as a project IAM administrator:
 
 ```sh
@@ -162,3 +170,5 @@ The default scheduler runs every 12 hours at 15:00 and 03:00 UTC. Both publishin
 - The Cloud Run worker uses local ephemeral storage for scratch. Measure actual peak disk use during its first deployed publish before relying on the default job disk allocation; increase the Cloud Run Job ephemeral disk limit if needed.
 - GCS volume mounts are used for API filesystem reads and control JSON files. Large raster output is uploaded with the Cloud Storage SDK. Test the mounted-file visibility and permissions in the deployed environment before opening the beta.
 - The Stadia style URL is configured in source and the local `.env.example` is provided, but Stadia property domains still need to be set in the owner's account. No live deployment or infrastructure was changed.
+
+Condition reports have a separately provisioned Firestore database, but the repository does not establish whether it is in the active Terraform state, whether the deployed Cloud Run API identity has the required Firestore access, or whether the frontend/API builds are deployed with the report configuration. Before announcing reports, verify those items and complete a real production submission through owner-only review, status update, and CSV export. Production report writes and exports remain unverified until that end-to-end check succeeds.

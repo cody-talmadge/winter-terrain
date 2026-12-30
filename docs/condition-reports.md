@@ -1,6 +1,6 @@
 # Private condition reports
 
-Condition reports are submitted to the FastAPI service and stored in the private Firestore Native database `condition_reports` collection. Anonymous clients cannot read Firestore. The API stores report coordinates and notes so the owner can compare field observations with model data; it does not ask for names or email addresses. Reports have a `new`, `reviewed`, or `excluded` review status. The owner can filter by observation date/status and export CSV in the protected Admin panel.
+The private Firestore Native database has been provisioned. The condition-report feature is implemented to submit reports through the FastAPI service into its `condition_reports` collection. Anonymous clients cannot read Firestore. The API stores report coordinates and notes so the owner can compare field observations with model data; it does not ask for names or email addresses. Reports have a `new`, `reviewed`, or `excluded` review status. The owner can filter by observation date/status and export CSV in the protected Admin panel. Database provisioning does not confirm that Terraform state, Cloud Run permissions, or the deployed frontend and API are ready, or that production submissions and exports have been verified.
 
 The report form defaults to the actual current time in `America/Los_Angeles`, regardless of the map timeline. It sends an offset-aware timestamp; the API stores UTC. The API allows at most five minutes of future clock tolerance and a ten-year past window. Its first-release pilot region validation uses the Mt. Hood bounds `[-122.45, 45.18, -121.25, 45.82]`. Notes are limited to 500 characters, and depth is limited to 0–1,000 inches.
 
@@ -12,15 +12,16 @@ By default, non-production runs use an atomic local JSON file at `API_CONTROL_RO
 
 ## Deployment
 
-The Terraform changes create the default Firestore database in `firestore_location` (defaults to `us-west1`), enable the Firestore API, and give the API service account `roles/datastore.user`. Firestore location is fixed after creation. The database has deletion protection enabled and an `ABANDON` deletion policy so a routine Terraform destroy does not remove report data.
+Terraform configures the default Firestore database location through `firestore_location`, whose repository default is `us-west1`. This is configuration only; it does not establish the provisioned database's actual location. Firestore location is fixed after creation. The Terraform resource also enables the Firestore API and grants the API service account `roles/datastore.user`; its database resource has deletion protection enabled and an `ABANDON` deletion policy. The database is provisioned, but this checkout does not establish whether it is tracked in the active Terraform state or whether the IAM grant and API access are deployed.
 
-Owner deployment steps:
+Owner deployment and verification steps:
 
-1. Review `terraform plan` carefully. Confirm the default database is not already owned by another Terraform state and that `us-west1` is the intended permanent data location. Only one Firestore database per project receives the free quota.
-2. Apply Terraform to create/attach the database and grant the API identity access.
-3. Build and deploy the API image with the new `google-cloud-firestore` dependency. Deploy the frontend Pages build.
-4. In Cloudflare, add a rate limit rule for `POST /api/conditions` and keep the API origin configured as the existing Cloud Run service. On Cloudflare-proxied requests, the API keys its eight-submissions-per-hour in-process limit from `CF-Connecting-IP`; direct origin requests fall back to the socket peer and the API never trusts `X-Forwarded-For`. The limit resets on instance restart. A direct-origin caller can forge Cloudflare headers, so this is a basic abuse barrier rather than a DDoS boundary. Keep the Cloudflare rate limit enabled as well.
-5. Verify one private submission, owner-only admin review, status update, and CSV export before announcing the feature.
+1. Verify the existing database in the intended GCP project and inspect its location and type: `gcloud firestore databases describe '(default)' --format='yaml(name,locationId,type)'`. The command output is the live location evidence. Compare it with the configured `firestore_location` (currently defaulting to `us-west1`); do not try to create another default database or change the existing database's fixed location.
+2. From `infra/terraform` after initializing the intended backend, check `terraform state show google_firestore_database.condition_reports` and inspect a plan before any apply. If the existing database is absent from state, reconcile/import it into the correct state using that Terraform resource address and the confirmed project configuration before applying changes. Ensure the plan does not propose creating/replacing the already-provisioned database. Database provisioning alone does not show that it is in Terraform state.
+3. Verify the deployed API service account and its live `roles/datastore.user` access, and confirm the production Cloud Run API is configured to use Firestore. The Terraform declaration is not proof that the IAM grant or API configuration is deployed.
+4. Build and deploy the API image with the `google-cloud-firestore` dependency and deploy the frontend Pages build. Confirm the deployed frontend uses the intended API origin and that the deployed API revision has the required service account and configuration.
+5. In Cloudflare, add a rate limit rule for `POST /api/conditions` and keep the API origin configured as the existing Cloud Run service. On Cloudflare-proxied requests, the API keys its eight-submissions-per-hour in-process limit from `CF-Connecting-IP`; direct origin requests fall back to the socket peer and the API never trusts `X-Forwarded-For`. The limit resets on instance restart. A direct-origin caller can forge Cloudflare headers, so this is a basic abuse barrier rather than a DDoS boundary. Keep the Cloudflare rate limit enabled as well.
+6. Exercise the production path with a real submission, then confirm it appears in owner-only admin review, update its status, and download/inspect the CSV export. Until those checks pass, production report writes and exports are unverified.
 
 ## Cost estimate
 
@@ -30,4 +31,4 @@ Assume report submission adds 200 short requests/month to the existing API servi
 
 ## Checks
 
-Focused report API and UI tests are in `apps/api/tests/test_condition_reports.py` and `apps/web/src/components/ConditionReportForm.test.tsx`. The API uses the local JSON backend in tests. Deployment has not been applied; Terraform resources remain reviewable in a plan.
+Focused report API and UI tests are in `apps/api/tests/test_condition_reports.py` and `apps/web/src/components/ConditionReportForm.test.tsx`. The API uses the local JSON backend in tests. The Firestore database is provisioned, but the repository does not establish its Terraform state membership, deployed Cloud Run IAM/API access, current frontend/API deployment status, or successful production submission, owner review, status update, and CSV export.
