@@ -65,9 +65,17 @@ export function PlaceSearch({ focus, onSelect }: Props) {
   };
 
   return <div className={mobileExpanded ? "place-search is-mobile-expanded" : "place-search"} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-    <button type="button" className="place-search-toggle" aria-label="Open place search" aria-expanded={mobileExpanded}
-      onClick={() => { setMobileExpanded(true); window.requestAnimationFrame(() => inputRef.current?.focus()); }}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.7" fill="none" stroke="currentColor" strokeWidth="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+    <button type="button" className="place-search-toggle" aria-label={mobileExpanded ? "Close place search" : "Open place search"} aria-expanded={mobileExpanded}
+      onClick={() => {
+        if (mobileExpanded) {
+          setMobileExpanded(false); setOpen(false); inputRef.current?.blur();
+        } else {
+          setMobileExpanded(true); window.requestAnimationFrame(() => inputRef.current?.focus());
+        }
+      }}>
+      {mobileExpanded
+        ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+        : <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.7" fill="none" stroke="currentColor" strokeWidth="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>}
     </button>
     <label className="sr-only" htmlFor={inputId}>Search places in this region</label>
     <input ref={inputRef} id={inputId} type="search" role="combobox" aria-autocomplete="list" aria-expanded={open && results.length > 0} aria-controls={listId}

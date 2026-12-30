@@ -23,6 +23,11 @@ describe("PlaceSearch", () => {
     const toggle = screen.getByRole("button", { name: "Open place search" });
     fireEvent.click(toggle);
     expect(wrapper).toHaveClass("is-mobile-expanded");
+    const close = screen.getByRole("button", { name: "Close place search" });
+    fireEvent.click(close);
+    expect(wrapper).not.toHaveClass("is-mobile-expanded");
+    fireEvent.click(screen.getByRole("button", { name: "Open place search" }));
+    expect(wrapper).toHaveClass("is-mobile-expanded");
     fireEvent.change(input, { target: { value: "Tim" } });
     await act(async () => { vi.advanceTimersByTime(200); });
     fireEvent.change(input, { target: { value: "Timberline" } });
