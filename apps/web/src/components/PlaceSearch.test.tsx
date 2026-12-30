@@ -4,12 +4,13 @@ import { PlaceSearch } from "./PlaceSearch";
 
 vi.mock("../lib/placeSearch", () => ({
   searchPlaces: vi.fn(),
+  getPlaceLocation: vi.fn(async () => [-121.71, 45.33]),
   isPlaceSearchConfigurationError: (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === 403),
   isPlaceSearchLimit: (error: unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === 429)
 }));
-import { searchPlaces } from "../lib/placeSearch";
+import { getPlaceLocation, searchPlaces } from "../lib/placeSearch";
 const search = vi.mocked(searchPlaces);
-const places = [{ id: "timberline", name: "Timberline Lodge", context: "Mount Hood, Oregon", center: [-121.71, 45.33] as [number, number] }];
+const places = [{ id: "timberline", gid: "timberline", name: "Timberline Lodge", context: "Mount Hood, Oregon" }];
 
 describe("PlaceSearch", () => {
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
@@ -28,7 +29,9 @@ describe("PlaceSearch", () => {
     expect(screen.getByRole("option", { name: /Timberline Lodge/ })).toBeInTheDocument();
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onSelect).toHaveBeenCalledWith(places[0]);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(getPlaceLocation).toHaveBeenCalledWith("timberline", expect.any(AbortSignal));
+    expect(onSelect).toHaveBeenCalledWith({ ...places[0], center: [-121.71, 45.33] });
   });
   it("aborts an in-flight request when the query changes", async () => {
     vi.useFakeTimers();

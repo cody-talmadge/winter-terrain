@@ -372,7 +372,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
 
   const selectPlace = (place: PlaceResult) => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !place.center) return;
     map.flyTo({ center: place.center, zoom: 12.5 });
   };
 

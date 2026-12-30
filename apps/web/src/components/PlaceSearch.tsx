@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { isPlaceSearchConfigurationError, isPlaceSearchLimit, searchPlaces, type PlaceResult } from "../lib/placeSearch";
+import { getPlaceLocation, isPlaceSearchConfigurationError, isPlaceSearchLimit, searchPlaces, type PlaceResult } from "../lib/placeSearch";
 
 type Props = { focus: () => [number, number]; onSelect: (place: PlaceResult) => void };
 
@@ -12,6 +12,7 @@ export function PlaceSearch({ focus, onSelect }: Props) {
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
   const sequence = useRef(0);
+  const selectedController = useRef<AbortController | null>(null);
   const focusRef = useRef(focus);
   focusRef.current = focus;
   const listId = `${inputId}-results`;
@@ -39,7 +40,18 @@ export function PlaceSearch({ focus, onSelect }: Props) {
   }, [query]);
 
   const choose = (place: PlaceResult) => {
-    onSelect(place); setQuery(place.name); setResults([]); setOpen(false); setMessage(""); setActive(-1);
+    selectedController.current?.abort();
+    const controller = new AbortController();
+    selectedController.current = controller;
+    setLoading(true); setMessage(""); setActive(-1);
+    void getPlaceLocation(place.gid, controller.signal).then((center) => {
+      if (controller.signal.aborted) return;
+      onSelect({ ...place, center }); setQuery(place.name); setResults([]); setOpen(false); setMessage("");
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      setMessage(isPlaceSearchLimit(error) ? "Place lookup is temporarily limited. Try again later." : isPlaceSearchConfigurationError(error) ? "Place search is not enabled for this provider account or domain." : "Could not locate this place. Try another result.");
+      setOpen(true);
+    }).finally(() => { if (selectedController.current === controller) setLoading(false); });
   };
 
   return <div className="place-search" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>

@@ -184,14 +184,14 @@ describe("MapView frame switching", () => {
   });
 
   it("selects a search result through map navigation and syncs its center and zoom to the URL", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ features: [
-      { properties: { gid: "timberline", name: "Timberline Lodge", coarse_location: "Mount Hood, Oregon" }, geometry: { coordinates: [-121.71, 45.33] } }
-    ] }) }));
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((input: string) => Promise.resolve({ ok: true, json: async () => ({ features: input.includes("place_details")
+      ? [{ properties: { gid: "timberline", name: "Timberline Lodge", coarse_location: "Mount Hood, Oregon" }, geometry: { coordinates: [-121.71, 45.33] } }]
+      : [{ properties: { gid: "timberline", name: "Timberline Lodge", coarse_location: "Mount Hood, Oregon" } }] }) })));
     render(<MapView snowTileUrl={null} onInspect={vi.fn()} onHover={vi.fn()} />);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Timberline" } });
     await screen.findByRole("option", { name: /Timberline Lodge/ });
     fireEvent.click(screen.getByRole("option", { name: /Timberline Lodge/ }));
-    expect(mapState.flyTo).toHaveBeenCalledWith({ center: [-121.71, 45.33], zoom: 12.5 });
+    await waitFor(() => expect(mapState.flyTo).toHaveBeenCalledWith({ center: [-121.71, 45.33], zoom: 12.5 }));
     act(() => mapState.events.moveend?.());
     expect(window.location.hash).toBe("#12.5/45.3300/-121.7100");
     vi.unstubAllGlobals();
