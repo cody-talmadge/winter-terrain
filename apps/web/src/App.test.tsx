@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { sampleSnowTile } from "./lib/snowTileColor";
@@ -199,7 +199,9 @@ describe("App", () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Report conditions" })).toBeInTheDocument());
     act(() => mapEvents.click({ lngLat: { lat: 45.31, lng: -121.72 } }));
-    fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
+    expect(screen.getByRole("navigation", { name: "Main navigation" }).querySelector("button")).toBeInTheDocument();
+    const pointInspection = await screen.findByRole("region", { name: "Point inspection" });
+    fireEvent.click(within(pointInspection).getByRole("button", { name: "Report conditions" }));
     expect(await screen.findByRole("dialog", { name: "Report conditions" })).toBeInTheDocument();
     expect(screen.getByText("Selected location 45.31000, -121.72000")).toBeInTheDocument();
   });
