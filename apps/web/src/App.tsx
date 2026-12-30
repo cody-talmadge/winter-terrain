@@ -329,9 +329,9 @@ function MapApp() {
           <span>Winter Terrain</span>
         </a>
         <nav className="site-nav-links" aria-label="Main navigation">
-          <a className="site-nav-link is-current" href={`/${mapUrlSuffix}`} aria-current="page">Map</a>
+          <a className={`site-nav-link${reportMode || reportLocation ? "" : " is-current"}`} href={`/${mapUrlSuffix}`} aria-current={reportMode || reportLocation ? undefined : "page"}>Map</a>
           <a className="site-nav-link" href={`/about${mapUrlSuffix}`}>About</a>
-          {!reportMode && !reportLocation ? <button className="site-nav-link report-nav-link" type="button" onClick={() => beginReport()}>Report conditions</button> : null}
+          <button className={`site-nav-link report-nav-link${reportMode || reportLocation ? " is-current" : ""}`} type="button" aria-current={reportMode || reportLocation ? "page" : undefined} onClick={() => { if (!reportMode && !reportLocation) beginReport(); }}>Report Conditions</button>
         </nav>
       </header>
       {reportMode ? <div className="report-instruction" role="status"><span>Select the location where you observed conditions.</span><button type="button" onClick={() => setReportMode(false)}>Cancel</button></div> : null}
