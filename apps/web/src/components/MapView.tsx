@@ -5,6 +5,8 @@ import { getMapStyle, SNOW_OVERLAY_OPACITY, UNAVAILABLE_STYLE } from "../lib/map
 import { formatMapLocation, getInitialMapLocation, parseMapLocation } from "../lib/mapLocation";
 import { accuracyCircle, getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePosition } from "../lib/deviceLocation";
 import { SNOW_MAX_TILE_ZOOM, SNOW_TILE_SIZE } from "../lib/snowTileColor";
+import { PlaceSearch } from "./PlaceSearch";
+import type { PlaceResult } from "../lib/placeSearch";
 
 type MapViewProps = {
   snowTileUrl: string | null;
@@ -50,6 +52,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const suppressNextUrlSyncRef = useRef(false);
   const locateMeRef = useRef<() => void>(() => {});
   const dismissLocationMessageRef = useRef<() => void>(() => {});
+  const focusPlaceSearchRef = useRef<() => [number, number]>(() => [0, 0]);
   const reportSelectionRef = useRef(reportSelection);
   const onReportLocationRef = useRef(onReportLocation);
   const [locationMessage, setLocationMessage] = useState("");
@@ -308,6 +311,10 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     };
     window.addEventListener("hashchange", syncMapFromHash);
     mapRef.current = map;
+    focusPlaceSearchRef.current = () => {
+      const center = map.getCenter();
+      return [center.lng, center.lat];
+    };
 
     return () => {
       if (dragResetTimeout !== undefined) window.clearTimeout(dragResetTimeout);
@@ -362,6 +369,12 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   };
   locateMeRef.current = locateMe;
   dismissLocationMessageRef.current = () => setLocationMessage("");
+
+  const selectPlace = (place: PlaceResult) => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.flyTo({ center: place.center, zoom: 12.5 });
+  };
 
   useEffect(() => {
     const map = mapRef.current;
@@ -486,6 +499,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
 
   return <div className="relative h-full w-full">
     <div ref={containerRef} data-testid="map-container" className="public-map h-full w-full" />
+    <PlaceSearch focus={() => focusPlaceSearchRef.current()} onSelect={selectPlace} />
     {basemapUnavailable ? (
       <div className="basemap-unavailable absolute left-1/2 top-1/2 z-10 w-[min(24rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl p-4 text-sm shadow-lg" role="alert">
         <strong>Basemap unavailable</strong>

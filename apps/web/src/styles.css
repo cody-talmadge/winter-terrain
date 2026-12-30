@@ -119,6 +119,19 @@ main:has(.maplibregl-compact-show) .snow-bottom-stack {
 .location-control-button:focus-visible { outline: 2px solid #9bd8ea; outline-offset: -2px; }
 .location-control-icon { position: absolute; inset: 0; display: block; width: 20px; height: 20px; margin: auto; color: white; }
 .location-message { max-width: 20rem; padding: 0.65rem 0.75rem; font-size: 0.75rem; line-height: 1.4; }
+.place-search { position: absolute; z-index: 15; top: 4.75rem; left: 1rem; width: min(23rem, calc(100% - 5.5rem)); color: #17201e; }
+.place-search input { box-sizing: border-box; width: 100%; height: 2.75rem; padding: 0 0.9rem; border: 1px solid rgb(255 255 255 / 20%); border-radius: 0.8rem; background: rgb(20 29 30 / 96%); color: white; box-shadow: 0 8px 24px rgb(0 0 0 / 28%); font: inherit; font-size: 0.9rem; }
+.place-search input::placeholder { color: #c4d1cf; }
+.place-search input:focus-visible { outline: 2px solid #9bd8ea; outline-offset: 2px; }
+.place-search-results { overflow: hidden; margin-top: 0.4rem; border: 1px solid rgb(255 255 255 / 16%); border-radius: 0.8rem; background: rgb(20 29 30 / 97%); color: white; box-shadow: 0 8px 24px rgb(0 0 0 / 28%); }
+.place-search-option { display: block; width: 100%; padding: 0.65rem 0.85rem; border: 0; border-bottom: 1px solid rgb(255 255 255 / 10%); background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.place-search-option:last-child { border-bottom: 0; }
+.place-search-option:hover, .place-search-option.is-active { background: rgb(255 255 255 / 12%); }
+.place-search-option:focus-visible { outline: 2px solid #9bd8ea; outline-offset: -2px; }
+.place-search-option span, .place-search-option small { display: block; }
+.place-search-option small { margin-top: 0.15rem; color: #b8c8c5; font-size: 0.75rem; }
+.place-search-state { padding: 0.7rem 0.85rem; color: #d6e1df; font-size: 0.8rem; }
+@media (max-width: 520px) { .place-search { top: 4.35rem; left: 0.65rem; width: min(21rem, calc(100% - 4.8rem)); } }
 .share-control-button { position: relative; display: block; padding: 0; }
 .share-control-button:hover { background: rgb(255 255 255 / 12%); }
 .share-control-button:focus-visible { outline: 2px solid #9bd8ea; outline-offset: -2px; }
