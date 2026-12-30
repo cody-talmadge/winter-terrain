@@ -20,6 +20,8 @@ Use **Report conditions** on the map to submit a private field observation. Repo
 
 To target the PNW locally, set `SNOW_MELT_REGION=pnw` for the API and `VITE_REGION=pnw` for the web build. Pipeline commands accept `--region pnw`, for example `python -m snow_melt_static.cli ingest --region pnw`. The first full PNW static ingest downloads 1-arc-second USGS DEM tiles and Oregon, Washington, and Idaho OpenStreetMap extracts; keep enough disk space for the source cache and derived rasters.
 
+Place search uses Stadia Maps autocomplete. See [place search setup and provider requirements](docs/place-search.md) for domain authentication, usage limits, attribution, and coverage guidance.
+
 ## Architecture
 
 ```mermaid

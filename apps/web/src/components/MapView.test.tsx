@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mapState = vi.hoisted(() => ({
@@ -13,6 +13,9 @@ const mapState = vi.hoisted(() => ({
   setStyle: vi.fn(),
   attributionControl: vi.fn(),
   styleLoaded: true,
+  center: { lat: 45.35, lng: -121.7 },
+  zoom: 8,
+  flyTo: vi.fn(),
   onceEvents: {} as Record<string, Array<() => void>>
 }));
 
@@ -23,6 +26,13 @@ vi.mock("maplibre-gl", () => ({
     Map: vi.fn(() => ({
       addControl: vi.fn(),
       getCanvasContainer: () => document.createElement("div"),
+      getCenter: () => mapState.center,
+      getZoom: () => mapState.zoom,
+      flyTo: (options: { center: [number, number]; zoom: number }) => {
+        mapState.center = { lng: options.center[0], lat: options.center[1] };
+        mapState.zoom = options.zoom;
+        mapState.flyTo(options);
+      },
       addSource: (sourceId: string, source: Record<string, unknown>) => {
         mapState.sources.push({ sourceId, spec: source });
         mapState.addSource(sourceId, source);
@@ -67,6 +77,9 @@ describe("MapView frame switching", () => {
     mapState.events = {};
     mapState.onceEvents = {};
     mapState.styleLoaded = true;
+    mapState.center = { lat: 45.35, lng: -121.7 };
+    mapState.zoom = 8;
+    mapState.flyTo.mockClear();
     mapState.loadedSources.clear();
     mapState.layers.clear();
     mapState.removedSources.clear();
@@ -168,5 +181,19 @@ describe("MapView frame switching", () => {
       expect.objectContaining({ id: "opensnowmap-ski-overlay", type: "raster", source: "opensnowmap-ski-overlay" }),
       "outdoors-labels"
     );
+  });
+
+  it("selects a search result through map navigation and syncs its center and zoom to the URL", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((input: string) => Promise.resolve({ ok: true, json: async () => ({ features: input.includes("place_details")
+      ? [{ properties: { gid: "timberline", name: "Timberline Lodge", coarse_location: "Mount Hood, Oregon" }, geometry: { coordinates: [-121.71, 45.33] } }]
+      : [{ properties: { gid: "timberline", name: "Timberline Lodge", coarse_location: "Mount Hood, Oregon" } }] }) })));
+    render(<MapView snowTileUrl={null} onInspect={vi.fn()} onHover={vi.fn()} />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Timberline" } });
+    await screen.findByRole("option", { name: /Timberline Lodge/ });
+    fireEvent.click(screen.getByRole("option", { name: /Timberline Lodge/ }));
+    await waitFor(() => expect(mapState.flyTo).toHaveBeenCalledWith({ center: [-121.71, 45.33], zoom: 12.5 }));
+    act(() => mapState.events.moveend?.());
+    expect(window.location.hash).toBe("#12.5/45.3300/-121.7100");
+    vi.unstubAllGlobals();
   });
 });
