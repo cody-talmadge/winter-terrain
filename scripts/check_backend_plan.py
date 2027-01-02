@@ -1,4 +1,4 @@
-"""Reject deployment plans beyond declared container, job, Firestore, and cron updates."""
+"""Reject deployment plans beyond declared image, billing, job, Firestore, and cron updates."""
 
 import copy
 import json
@@ -91,6 +91,12 @@ def main():
             after = without_path(change["after"], path)
             if address == "google_cloud_run_v2_service.api":
                 after = without_expected_api_env_additions(before, after)
+                before_resources = before["template"][0]["containers"][0]["resources"][0]
+                after_resources = after["template"][0]["containers"][0]["resources"][0]
+                if (before_resources.get("cpu_idle"), after_resources.get("cpu_idle")) in {
+                    (False, True), (True, False)
+                }:
+                    after_resources["cpu_idle"] = before_resources["cpu_idle"]
             else:
                 before = without_expected_worker_env_additions(before, before)
                 after = without_expected_worker_env_additions(before, after)
@@ -105,10 +111,10 @@ def main():
         if before != after:
             raise SystemExit(f"Refusing unexpected configuration changes to {address}")
         if address == "google_cloud_run_v2_service.api":
-            print(f"Allowed image and Firestore config update: {address}")
+            print(f"Allowed image, Firestore config, or billing update: {address}")
         else:
             print(f"Allowed image or timeout update: {address}")
-    print("Plan contains only allowed image, Firestore, timeout, and scheduler updates.")
+    print("Plan contains only allowed image, Firestore, billing, timeout, and scheduler updates.")
 
 
 if __name__ == "__main__":
