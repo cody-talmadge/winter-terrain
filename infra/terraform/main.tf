@@ -401,7 +401,8 @@ resource "google_cloud_run_v2_service" "api" {
       image = var.api_image
       ports { container_port = 8080 }
       resources {
-        limits = { cpu = "2", memory = "2Gi" }
+        limits   = { cpu = "2", memory = "2Gi" }
+        cpu_idle = true
       }
       env {
         name  = "API_ENV"
