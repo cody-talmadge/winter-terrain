@@ -33,8 +33,8 @@ DISPLAY_OUTPUTS = {
     "modeled_depth": "snow_depth_modeled",
     "baseline_depth": "snow_depth_baseline",
 }
-# Public tile URLs include a renderer version (currently v8). Bump it whenever
-# tile dimensions or encoding changes so cached PNGs keep their original format.
+# Public tile URLs include a renderer version (currently v9). Bump it whenever
+# the color palette, tile dimensions or encoding changes so cached PNGs keep their original format.
 SNOW_SPECS = {
     "modeled_depth": LayerSpec(
         "modeled_depth", "snow_depth_modeled_30m.tif", "Modeled depth", "cm", (0, 635), "snow_depth"
@@ -51,10 +51,21 @@ SNOW_SPECS = {
 
 
 def _indexed_snow_image(data):
+    from PIL import Image
+
+    from snow_melt_api.snow_palette import indices_for_depth, palette
+
+    colors = palette()
+    image = Image.fromarray(indices_for_depth(data), mode="P")
+    image.putpalette(colors[:, :3].tobytes())
+    return image, colors[:, 3].tobytes()
+
+
+def _legacy_indexed_snow_image(data):
     """Encode snow depth as a shared 8-bit PNG palette index.
 
     Palette index 0 is transparent. Indices 1 through 255 represent the
-    current snow-depth color ramp from just above 0 cm through its 60-inch cap.
+    v7/v8 snow-depth color ramp from just above 0 cm through its 60-inch cap.
     """
     import numpy as np
     from PIL import Image
@@ -255,7 +266,7 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
                 "validTime": frame.get("valid_time"),
                 "label": _forecast_frame_label(frame, sequence),
                 "tileUrl": (
-                    f"/api/tiles/v8/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
+                    f"/api/tiles/v9/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
                     if versioned
                     else f"/api/tiles/forecast/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
                 ),
@@ -331,6 +342,7 @@ def forecast_tile_response(
     current_id: str | None = None,
     forecast_id: str | None = None,
     use_display: bool = False,
+    legacy_palette: bool = False,
 ) -> Response:
     run = latest_forecast_run(data_root)
     if run is None:
@@ -381,7 +393,8 @@ def forecast_tile_response(
     with rasterio.open(path) as source:
         _reproject_band(source, destination, transform, Resampling.bilinear)
     buffer = io.BytesIO()
-    image, transparency = _indexed_snow_image(destination)
+    renderer = _legacy_indexed_snow_image if legacy_palette else _indexed_snow_image
+    image, transparency = renderer(destination)
     image.save(buffer, format="PNG", transparency=transparency, compress_level=6)
     return Response(
         content=buffer.getvalue(),

@@ -29,7 +29,6 @@ const once = vi.fn();
 
 vi.mock("maplibre-gl", () => ({
   default: {
-    addProtocol: vi.fn(),
     Map: vi.fn(() => ({
       addControl,
       addLayer,

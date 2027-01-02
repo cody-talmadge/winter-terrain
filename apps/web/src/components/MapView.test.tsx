@@ -23,7 +23,6 @@ vi.mock("../lib/config", () => ({ MAP_STYLE_URL: "https://provider.example/style
 
 vi.mock("maplibre-gl", () => ({
   default: {
-    addProtocol: vi.fn(),
     Map: vi.fn(() => ({
       addControl: vi.fn(),
       getCanvasContainer: () => document.createElement("div"),
@@ -134,11 +133,11 @@ describe("MapView frame switching", () => {
     const view = render(<MapView snowTileUrl="base" onInspect={onInspect} onHover={onHover} />);
     mapState.styleLoaded = false;
     view.rerender(<MapView snowTileUrl="frame-1" onInspect={onInspect} onHover={onHover} />);
-    expect(mapState.sources.some((source) => (source.spec.tiles as string[])?.includes("snow-recolor://frame-1"))).toBe(false);
+    expect(mapState.sources.some((source) => (source.spec.tiles as string[])?.includes("frame-1"))).toBe(false);
     expect(mapState.onceEvents.load).toBeUndefined();
     mapState.styleLoaded = true;
     act(() => mapState.onceEvents.idle?.forEach((callback) => callback()));
-    expect(mapState.sources.some((source) => (source.spec.tiles as string[])?.includes("snow-recolor://frame-1"))).toBe(true);
+    expect(mapState.sources.some((source) => (source.spec.tiles as string[])?.includes("frame-1"))).toBe(true);
   });
 
   it("shows a plain fallback when the configured basemap fails and keeps compact attribution", () => {

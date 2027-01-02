@@ -66,7 +66,8 @@ def forecast_tile(frame: int, z: int, x: int, y: int):
 @app.get("/api/tiles/v7/forecast/{current_id}/{forecast_id}/{frame}/{z}/{x}/{y}.png")
 def versioned_forecast_tile(current_id: str, forecast_id: str, frame: int, z: int, x: int, y: int):
     return forecast_tile_response(
-        get_data_root(), frame, z, x, y, current_id=current_id, forecast_id=forecast_id
+        get_data_root(), frame, z, x, y, current_id=current_id, forecast_id=forecast_id,
+        legacy_palette=True,
     )
 
 
@@ -77,6 +78,14 @@ def versioned_snow_tile(current_id: str, layer: str, z: int, x: int, y: int):
 
 @app.get("/api/tiles/v8/forecast/{current_id}/{forecast_id}/{frame}/{z}/{x}/{y}.png")
 def display_forecast_tile(current_id: str, forecast_id: str, frame: int, z: int, x: int, y: int):
+    return forecast_tile_response(
+        get_data_root(), frame, z, x, y,
+        current_id=current_id, forecast_id=forecast_id, use_display=True, legacy_palette=True,
+    )
+
+
+@app.get("/api/tiles/v9/forecast/{current_id}/{forecast_id}/{frame}/{z}/{x}/{y}.png")
+def palette_forecast_tile(current_id: str, forecast_id: str, frame: int, z: int, x: int, y: int):
     return forecast_tile_response(
         get_data_root(), frame, z, x, y,
         current_id=current_id, forecast_id=forecast_id, use_display=True,
