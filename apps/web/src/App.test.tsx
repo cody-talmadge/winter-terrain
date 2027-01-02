@@ -4,7 +4,7 @@ import { App } from "./App";
 import { sampleSnowTile } from "./lib/snowTileColor";
 
 vi.mock("./lib/snowTileColor", () => ({
-  sampleSnowTile: vi.fn(async () => 4),
+  sampleSnowTile: vi.fn(async () => 3), // 6–12 inches
   SNOW_TILE_SIZE: 512,
   SNOW_MAX_TILE_ZOOM: 11
 }));
