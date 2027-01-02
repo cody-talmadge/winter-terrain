@@ -5,6 +5,7 @@ import { getMapStyle, SNOW_OVERLAY_OPACITY, UNAVAILABLE_STYLE } from "../lib/map
 import { formatMapLocation, getInitialMapLocation, parseMapLocation } from "../lib/mapLocation";
 import { accuracyCircle, getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePosition } from "../lib/deviceLocation";
 import { SNOW_MAX_TILE_ZOOM, SNOW_TILE_SIZE } from "../lib/snowTileColor";
+import { recoloredSnowRgb } from "../lib/snowPalette";
 import { PlaceSearch } from "./PlaceSearch";
 import type { PlaceResult } from "../lib/placeSearch";
 
@@ -29,6 +30,47 @@ const OPENSNOWMAP_LAYER = "opensnowmap-ski-overlay";
 const INSPECT_POINT_SOURCE = "selected-inspection-point";
 const INSPECT_POINT_HALO = "selected-inspection-point-halo";
 const INSPECT_POINT_CENTER = "selected-inspection-point-center";
+const SNOW_RECOLOR_PROTOCOL = "snow-recolor";
+
+// The API currently returns colorized PNG tiles. Recolor the snow palette
+// in the browser so this palette can be evaluated without republishing tiles.
+maplibregl.addProtocol(SNOW_RECOLOR_PROTOCOL, async (request, controller) => {
+  // MapLibre has already substituted the tile coordinates.
+  const tileUrl = request.url.slice(SNOW_RECOLOR_PROTOCOL.length + 3);
+  const response = await fetch(tileUrl, { signal: controller.signal });
+  if (!response.ok) throw new Error(`Snow tile request failed (${response.status})`);
+  const bitmap = await createImageBitmap(await response.blob());
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("Could not recolor snow tile");
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  // Indexed PNGs repeat the same few colors across thousands of pixels.
+  const cache = new Map<number, number[] | null>();
+  for (let offset = 0; offset < image.data.length; offset += 4) {
+    if (image.data[offset + 3] === 0) continue;
+    const key = (image.data[offset] << 16) | (image.data[offset + 1] << 8) | image.data[offset + 2];
+    let color = cache.get(key);
+    if (color === undefined) {
+      color = recoloredSnowRgb(image.data.subarray(offset, offset + 3));
+      cache.set(key, color);
+    }
+    if (!color) continue;
+    image.data[offset] = color[0];
+    image.data[offset + 1] = color[1];
+    image.data[offset + 2] = color[2];
+  }
+  context.putImageData(image, 0, 0);
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Could not encode recolored snow tile")), "image/png"));
+  return { data: await blob.arrayBuffer() };
+});
+
+function recoloredSnowTileTemplate(tileUrl: string): string {
+  return `${SNOW_RECOLOR_PROTOCOL}://${tileUrl}`;
+}
 
 type SnowLayerRef = {
   sourceId: string;
@@ -453,7 +495,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       onTileStatus?.("loading");
       map.addSource(next.sourceId, {
         type: "raster",
-        tiles: [snowTileUrl],
+        tiles: [recoloredSnowTileTemplate(snowTileUrl)],
         tileSize: SNOW_TILE_SIZE,
         maxzoom: SNOW_MAX_TILE_ZOOM
       });
@@ -506,7 +548,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       const next = { sourceId: `snow-depth-source-${sequence}`, layerId: `snow-depth-layer-${sequence}`, url: nextSnowTileUrl };
       map.addSource(next.sourceId, {
         type: "raster",
-        tiles: [nextSnowTileUrl],
+        tiles: [recoloredSnowTileTemplate(nextSnowTileUrl)],
         tileSize: SNOW_TILE_SIZE,
         maxzoom: SNOW_MAX_TILE_ZOOM
       });

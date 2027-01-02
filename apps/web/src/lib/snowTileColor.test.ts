@@ -7,7 +7,8 @@ describe("snow tile colors", () => {
       [159, 232, 243], [93, 193, 235], [68, 145, 228], [87, 103, 218],
       [132, 75, 203], [181, 57, 178], [208, 45, 130], [149, 31, 79]
     ];
-    colors.forEach((color, index) => expect(bandForPixel([...color, 185])).toBe(index));
+    const bands = [0, 1, 1, 2, 3, 4, 5, 7];
+    colors.forEach((color, index) => expect(bandForPixel([...color, 185])).toBe(bands[index]));
     expect(bandForPixel([126, 213, 239, 185])).toBe(0);
     expect(bandForPixel([179, 38, 105, 185])).toBe(6);
   });

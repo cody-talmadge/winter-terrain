@@ -1,9 +1,6 @@
-// The tile is already colorized by the API. Sampling it avoids another point
-// inspection request, although its 8-bit colors only approximate depth.
-const COLORS = [
-  [159, 232, 243], [93, 193, 235], [68, 145, 228], [87, 103, 218],
-  [132, 75, 203], [181, 57, 178], [208, 45, 130], [149, 31, 79]
-];
+// The tile is already colorized by the API. Sampling its original palette
+// estimates depth without another point inspection request.
+import { bandForSnowDepth, sourceDepthForPixel } from "./snowPalette";
 export const SNOW_TILE_SIZE = 512;
 export const SNOW_MAX_TILE_ZOOM = 11;
 const MAX_CACHED_TILES = 16;
@@ -13,24 +10,8 @@ export function bandForPixel(pixel: ArrayLike<number>): number | null {
   // Transparent pixels have no model coverage or no snow. Reject blended
   // no-data edges and colors that do not match this version of the palette.
   if (pixel[3] < 180) return null;
-  // Canvas decoding can round semi-transparent PNG channels by one or two
-  // values. Match the capped color directly before projecting onto the ramp.
-  const deepest = COLORS[COLORS.length - 1];
-  if (deepest.reduce((sum, value, channel) => sum + (pixel[channel] - value) ** 2, 0) <= 2 ** 2) return 7;
-  let bestDistance = Infinity;
-  let bestBand: number | null = null;
-  for (let i = 0; i < COLORS.length - 1; i++) {
-    const a = COLORS[i];
-    const b = COLORS[i + 1];
-    const direction = b.map((value, channel) => value - a[channel]);
-    const t = Math.max(0, Math.min(1, direction.reduce((sum, value, channel) => sum + (pixel[channel] - a[channel]) * value, 0) / direction.reduce((sum, value) => sum + value * value, 0)));
-    const distance = direction.reduce((sum, value, channel) => sum + (pixel[channel] - a[channel] - t * value) ** 2, 0);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      bestBand = t >= 0.99 ? i + 1 : i;
-    }
-  }
-  return bestDistance <= 20 ** 2 ? bestBand : null;
+  const depth = sourceDepthForPixel(pixel);
+  return depth === null ? null : bandForSnowDepth(depth);
 }
 
 function loadTile(url: string): Promise<ImageData | null> {
