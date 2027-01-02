@@ -16,15 +16,10 @@ import { selectTimelineFrames } from "./lib/metadata";
 import { API_BASE_URL } from "./lib/config";
 import { SNOW_OVERLAY_OPACITY } from "./lib/mapStyle";
 import { sampleSnowTile } from "./lib/snowTileColor";
+import { snowBands } from "./lib/snowPalette";
 import { SnowInspectPopup } from "./components/SnowInspectPopup";
 import { ConditionReportForm, type ReportLocation } from "./components/ConditionReportForm";
 
-const SNOW_DEPTH_BANDS = [
-  { label: "<1", color: "#9fe8f3" }, { label: "1–2", color: "#5dc1eb" },
-  { label: "2–3", color: "#4491e4" }, { label: "3–6", color: "#5767da" },
-  { label: "6–12", color: "#844bcb" }, { label: "12–24", color: "#b539b2" },
-  { label: "24–60", color: "#d02d82" }, { label: "60+", color: "#951f4f" }
-];
 const SNOW_LEGEND_BASE_COLOR = "#d8e8c8";
 
 function formatTime(value: string | null | undefined, options: Intl.DateTimeFormatOptions = {}) {
@@ -182,6 +177,7 @@ function MapApp() {
   const snowTileUrl = !initialDataLoading && !clockSelection.allFuture && selectedSnapshot
     ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp)
     : null;
+  const depthBands = snowBands(snowTileUrl);
   const snowLoading = initialDataLoading || Boolean(snowTileUrl && tileStatus === "loading");
   const nextSnapshot = usableSnapshots[selectedIndex + 1];
   const nextSnowTileUrl = nextSnapshot
@@ -381,9 +377,9 @@ function MapApp() {
           </div>
         ) : null}
         {tileStatus === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">Map layer unavailable. The previous image may still be displayed.</p> : null}
-        <div className="snow-legend" role="img" aria-label="Snow depth (inches) ranges: under 1, 1 to 2, 2 to 3, 3 to 6, 6 to 12, 12 to 24, 24 to 60, and 60 or more. Zero depth is transparent.">
+        <div className="snow-legend" role="img" aria-label={`Snow depth (inches) ranges: ${depthBands.map(band => band.label.replace("<", "under ").replace("–", " to ").replace("+", " or more")).join(", ")}. Zero depth is transparent.`}>
           <div className="snow-legend-heading"><span>Snow depth (inches)</span></div>
-          <div className="snow-legend-bands" aria-hidden="true">{SNOW_DEPTH_BANDS.map((band, index) => <div key={band.label} className={`snow-legend-band${index === activeBand ? " is-active" : ""}`}><span style={{ backgroundColor: SNOW_LEGEND_BASE_COLOR }}><i style={{ backgroundColor: band.color, opacity: SNOW_OVERLAY_OPACITY }} /></span><small>{band.label}</small></div>)}</div>
+          <div className="snow-legend-bands" aria-hidden="true">{depthBands.map((band, index) => <div key={band.label} className={`snow-legend-band${index === activeBand ? " is-active" : ""}`}><span style={{ backgroundColor: SNOW_LEGEND_BASE_COLOR }}><i style={{ background: band.color, opacity: SNOW_OVERLAY_OPACITY }} /></span><small>{band.label}</small></div>)}</div>
         </div>
         </section>
       </div>

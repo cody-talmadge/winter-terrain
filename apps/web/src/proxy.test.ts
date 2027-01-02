@@ -10,9 +10,9 @@ describe("Pages API proxy", () => {
     const env = { API_ORIGIN: "https://origin.example" };
     await onRequest({ request: new Request("https://example.com/api/tiles/v7/forecast/current/forecast/1/10/1/1.png"), env });
     expect(fetchMock.mock.calls[0][1]).toEqual({ cf: { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } } });
-    await onRequest({ request: new Request("https://example.com/api/tiles/v8/forecast/current/forecast/1/10/1/1.png"), env });
+    await onRequest({ request: new Request("https://example.com/api/tiles/v9/forecast/current/forecast/1/10/1/1.png"), env });
     expect(fetchMock.mock.calls[1][1]).toEqual({ cf: { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } } });
-    const snow = await onRequest({ request: new Request("https://example.com/api/tiles/v8/snow/current/modeled_depth/10/1/1.png"), env });
+    const snow = await onRequest({ request: new Request("https://example.com/api/tiles/v9/snow/current/modeled_depth/10/1/1.png"), env });
     expect(snow.status).toBe(404);
     expect(snow.headers.get("cache-control")).toBe("no-store");
     await onRequest({ request: new Request("https://example.com/api/admin/preview/tiles/10/1/1.png"), env });
